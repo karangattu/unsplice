@@ -37,6 +37,7 @@ class EpisodeProcessorTest {
         override suspend fun markFinished(id: String) {}
         override suspend fun setFinished(id: String, finished: Boolean) {}
         override suspend fun setStarred(id: String, starred: Boolean) {}
+        override suspend fun setArchived(id: String, archived: Boolean) {}
         override suspend fun episode(id: String): Episode? = null
         override suspend fun segments(id: String): List<AdSegment> = stored.filter { it.episodeId == id }.sortedBy { it.startMs }
         override fun observeAutoSkip(episodeId: String): Flow<Boolean?> = flowOf(null)

@@ -29,6 +29,7 @@ class DefaultSubscriptionTest {
         override suspend fun markFinished(id: String) { episodes[id]?.let { episodes[id] = it.copy(positionMs = 0, finished = true) } }
         override suspend fun setFinished(id: String, finished: Boolean) { episodes[id]?.let { episodes[id] = it.copy(positionMs = 0, finished = finished) } }
         override suspend fun setStarred(id: String, starred: Boolean) { episodes[id]?.let { episodes[id] = it.copy(starred = starred) } }
+        override suspend fun setArchived(id: String, archived: Boolean) { episodes[id]?.let { episodes[id] = it.copy(archived = archived) } }
         override suspend fun episode(id: String): Episode? = episodes[id]
         override suspend fun segments(id: String): List<AdSegment> = emptyList()
         override fun observeAutoSkip(episodeId: String): Flow<Boolean?> = flowOf(null)
@@ -47,13 +48,14 @@ class DefaultSubscriptionTest {
         val id = stableHash(url)
         dao.savePodcast(Podcast(id, "Old title", url, autoSkip = false))
         val episodeId = stableHash("$id\u0000episode")
-        dao.saveEpisode(Episode(episodeId, id, "Old episode", "https://example.org/old.mp3", localPath = "/download.mp3", status = "READY"))
+        dao.saveEpisode(Episode(episodeId, id, "Old episode", "https://example.org/old.mp3", localPath = "/download.mp3", status = "READY", archived = true))
         DefaultSubscription.subscribeFeed(url, dao) {
             Feed("Show", listOf(FeedEpisode("episode", "Episode", "https://example.org/new.mp3")), "https://example.org/cover.jpg")
         }
         assertEquals("https://example.org/cover.jpg", dao.podcast(id)?.artworkUrl)
         assertEquals(false, dao.podcast(id)?.autoSkip)
         assertEquals("/download.mp3", dao.episode(episodeId)?.localPath)
+        assertEquals(true, dao.episode(episodeId)?.archived)
     }
 
     @Test

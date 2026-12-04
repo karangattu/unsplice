@@ -233,7 +233,7 @@ suspend fun processEpisode(
         if (!audio.isFile) {
             reporter.beginStage("Downloading episode")
             episode = episode.copy(status = "DOWNLOADING", error = null)
-            dao.saveEpisode(episode)
+            dao.saveProcessedEpisode(episode)
             val downloadResult = downloadAudioWithUrl(episode.audioUrl, partial) { done, total ->
                 reporter.report(done, total, includeBytes = true)
             }
@@ -243,7 +243,7 @@ suspend fun processEpisode(
             File(partial.path + ".etag").delete()
         }
         episode = episode.copy(status = "PROCESSING", localPath = audio.absolutePath, error = null)
-        dao.saveEpisode(episode)
+        dao.saveProcessedEpisode(episode)
 
         var fingerprintPath: String? = null
         try {
@@ -410,19 +410,19 @@ suspend fun processEpisode(
                 addAll(acousticBreaks.asAdSegments(episode.id, "acoustic"))
             }
             if (candidates.isNotEmpty()) dao.saveNewSegments(episode.id, candidates)
-            dao.saveEpisode(episode.copy(status = "READY", fingerprintPath = fingerprintPath))
+            dao.saveProcessedEpisode(episode.copy(status = "READY", fingerprintPath = fingerprintPath))
         } catch (e: Exception) {
             AppLog.w("EpisodeProcessor", "Ad analysis failed for ${episode.id}", e)
             throw e
         }
     } catch (e: CancellationException) {
         if (!audio.isFile) {
-            dao.saveEpisode(episode.copy(status = "NOT_DOWNLOADED", error = null))
+            dao.saveProcessedEpisode(episode.copy(status = "NOT_DOWNLOADED", error = null))
         }
         throw e
     } catch (e: Exception) {
         AppLog.e("EpisodeProcessor", "Processing failed for ${episode.id}", e)
-        dao.saveEpisode(episode.copy(status = "FAILED", error = e.message ?: "Processing failed"))
+        dao.saveProcessedEpisode(episode.copy(status = "FAILED", error = e.message ?: "Processing failed"))
         throw e
     } finally {
         EpisodeProgressTracker.clear(episodeId)

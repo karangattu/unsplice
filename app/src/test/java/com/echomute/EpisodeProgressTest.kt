@@ -110,6 +110,15 @@ class EpisodeProgressTest {
         assertEquals(listOf("3", "1"), filterEpisodes(all, query = "kotlin", filter = "All", oldestFirst = false).map { it.id })
     }
 
+    @Test fun hidesArchivedEpisodesAndShowsThemInArchiveFilter() {
+        val active = Episode("active", "p", "Active", "u", finished = true)
+        val archived = Episode("archived", "p", "Archived", "u", finished = true, archived = true)
+        val episodes = listOf(active, archived)
+        assertEquals(listOf("active"), filterEpisodes(episodes).map { it.id })
+        assertEquals(listOf("archived"), filterEpisodes(episodes, filter = "Archived").map { it.id })
+        assertTrue(filterEpisodes(episodes, filter = "Unplayed").isEmpty())
+    }
+
     @Test fun detectsWhetherFeedIsAlreadySubscribed() {
         val url = "https://feeds.example.com/show.xml"
         val podcasts = listOf(Podcast(id = stableHash(url), title = "Show", feedUrl = url))

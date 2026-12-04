@@ -1,6 +1,8 @@
 package com.echomute
 
 import android.content.SharedPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -60,6 +62,7 @@ fun filterTranscriptLines(lines: List<TranscriptLine>, query: String): List<Tran
 fun filterSmartEpisodes(episodes: List<Episode>, filter: String, query: String = ""): List<Episode> {
     val trimmedQuery = query.trim()
     return episodes.filter { ep ->
+        if (ep.archived) return@filter false
         val matchesFilter = when (filter) {
             "In Progress" -> ep.positionMs > 0L && !ep.finished
             "Downloaded" -> ep.localPath != null && ep.status == "READY"
@@ -73,7 +76,7 @@ fun filterSmartEpisodes(episodes: List<Episode>, filter: String, query: String =
 fun unplayedCountsByPodcast(episodes: List<Episode>): Map<String, Int> {
     val counts = HashMap<String, Int>()
     for (ep in episodes) {
-        if (!ep.finished) counts[ep.podcastId] = (counts[ep.podcastId] ?: 0) + 1
+        if (!ep.archived && !ep.finished) counts[ep.podcastId] = (counts[ep.podcastId] ?: 0) + 1
     }
     return counts
 }
@@ -81,6 +84,7 @@ fun unplayedCountsByPodcast(episodes: List<Episode>): Map<String, Int> {
 fun latestPublishedByPodcast(episodes: List<Episode>): Map<String, Long> {
     val latest = HashMap<String, Long>()
     for (ep in episodes) {
+        if (ep.archived) continue
         val published = ep.publishedAt ?: continue
         val prev = latest[ep.podcastId]
         if (prev == null || published > prev) latest[ep.podcastId] = published
@@ -157,6 +161,12 @@ suspend fun finishEpisodeAndCleanup(
     dao.saveEpisode(cleared)
     dao.deleteSegments(episode.id)
     return cleared
+}
+
+suspend fun deleteEpisodeAndCleanup(dao: LibraryDao, filesDir: File, episode: Episode) {
+    EpisodeProgressTracker.clear(episode.id)
+    withContext(Dispatchers.IO) { deleteEpisodeDownload(filesDir, episode) }
+    dao.deleteEpisode(episode.id)
 }
 
 fun deleteEpisodeDownload(filesDir: File, episode: Episode): Episode {

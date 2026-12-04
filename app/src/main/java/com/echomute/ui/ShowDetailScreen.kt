@@ -28,9 +28,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -42,6 +44,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AssistChip
@@ -49,6 +53,8 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -118,7 +125,10 @@ internal fun ShowDetailScreen(
     onCancelEpisode: (Episode) -> Unit,
     onAddToQueue: (Episode) -> Unit,
     onDeleteDownload: (Episode) -> Unit,
-    onToggleFinished: (Episode) -> Unit
+    onToggleFinished: (Episode) -> Unit,
+    onArchiveEpisode: (Episode) -> Unit,
+    onRestoreEpisode: (Episode) -> Unit,
+    onRequestDeleteEpisode: (Episode) -> Unit
 ) {
     val auraColor = rememberPodcastAuraColor(podcast.title, podcast.artworkUrl)
     Column(Modifier.fillMaxSize()) {
@@ -210,7 +220,7 @@ internal fun ShowDetailScreen(
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        formatShowEpisodeCount(episodes.size, unplayedCount),
+                                        formatShowEpisodeCount(episodes.count { !it.archived }, unplayedCount),
                                         style = MaterialTheme.typography.bodySmall.tabular(),
                                         color = UnspliceIvory.copy(alpha = 0.78f)
                                     )
@@ -324,7 +334,7 @@ internal fun ShowDetailScreen(
                             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf("All", "Unplayed", "Downloaded").forEach { filterOption ->
+                            listOf("All", "Unplayed", "Downloaded", "Archived").forEach { filterOption ->
                                 UnspliceFilterChip(
                                     selected = episodeFilter == filterOption,
                                     label = filterOption,
@@ -364,8 +374,12 @@ internal fun ShowDetailScreen(
                 item(key = "empty-episodes") {
                     EmptyStateCard(
                         icon = Icons.Filled.Search,
-                        title = "No matching episodes",
-                        subtitle = "Try clearing your filter or search query to see all episodes.",
+                        title = if (episodeFilter == "Archived") "No archived episodes" else "No matching episodes",
+                        subtitle = if (episodeFilter == "Archived") {
+                            "Archived episodes stay here until you restore or delete them."
+                        } else {
+                            "Try clearing your filter or search query to see all episodes."
+                        },
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
@@ -395,7 +409,10 @@ internal fun ShowDetailScreen(
                         onCancel = { onCancelEpisode(episode) },
                         onAddToQueue = { onAddToQueue(episode) },
                         onDeleteDownload = { onDeleteDownload(episode) },
-                        onToggleFinished = { onToggleFinished(episode) }
+                        onToggleFinished = { onToggleFinished(episode) },
+                        onArchive = { onArchiveEpisode(episode) },
+                        onRestore = { onRestoreEpisode(episode) },
+                        onRequestDelete = { onRequestDeleteEpisode(episode) }
                     )
                 }
             }
@@ -425,8 +442,12 @@ private fun EpisodeCard(
     onCancel: () -> Unit,
     onAddToQueue: () -> Unit,
     onDeleteDownload: () -> Unit,
-    onToggleFinished: () -> Unit
+    onToggleFinished: () -> Unit,
+    onArchive: () -> Unit,
+    onRestore: () -> Unit,
+    onRequestDelete: () -> Unit
 ) {
+    var menuOpen by remember(episode.id) { mutableStateOf(false) }
     var dragAccumulated by remember(episode.id) { mutableFloatStateOf(0f) }
     val swipeOffset = dragAccumulated.coerceIn(-120f, 120f)
     val downloaded = remember(episode.id, episode.localPath, episode.status) {
@@ -491,6 +512,39 @@ private fun EpisodeCard(
                         tint = if (episode.starred) UnspliceAmber else UnspliceMuted,
                         modifier = Modifier.size(19.dp)
                     )
+                }
+                Box {
+                    IconButton(
+                        modifier = Modifier.size(30.dp).testTag("episode-menu-${episode.id}"),
+                        onClick = { menuOpen = true }
+                    ) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = "More options for ${episode.title}",
+                            tint = UnspliceMuted,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (episode.archived) {
+                            DropdownMenuItem(
+                                text = { Text("Restore episode") },
+                                leadingIcon = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
+                                onClick = { menuOpen = false; onRestore() }
+                            )
+                        } else {
+                            DropdownMenuItem(
+                                text = { Text("Archive episode") },
+                                leadingIcon = { Icon(Icons.Filled.Archive, contentDescription = null) },
+                                onClick = { menuOpen = false; onArchive() }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Delete episode", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = { menuOpen = false; onRequestDelete() }
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(4.dp))

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
@@ -126,6 +127,7 @@ private fun UnspliceApp() {
     var message by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var podcastPendingRemoval by remember { mutableStateOf<Podcast?>(null) }
+    var episodePendingDeletion by remember { mutableStateOf<Episode?>(null) }
     var gridLayout by rememberSaveable { mutableStateOf(false) }
     var showStatsDialog by rememberSaveable { mutableStateOf(false) }
     var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
@@ -341,11 +343,33 @@ private fun UnspliceApp() {
         update = checkForUpdate(context)
     }
 
+    fun removeEpisodeFromPlayer(id: String) {
+        controller?.let { player ->
+            val current = (0 until player.mediaItemCount).any { player.getMediaItemAt(it).mediaId == id && it == player.currentMediaItemIndex }
+            if (current) player.pause()
+            for (index in player.mediaItemCount - 1 downTo 0) {
+                if (player.getMediaItemAt(index).mediaId == id) player.removeMediaItem(index)
+            }
+        }
+    }
+
+    fun archiveEpisode(episode: Episode) {
+        removeEpisodeFromPlayer(episode.id)
+        scope.launch {
+            try {
+                WorkManager.getInstance(context).cancelUniqueWork("episode-${episode.id}")
+            } catch (_: Exception) {}
+            EpisodeProgressTracker.clear(episode.id)
+            dao.setArchived(episode.id, true)
+        }
+        message = "Episode archived"
+    }
+
     LaunchedEffect(podcasts, allEpisodes, autoDownloadLimit) {
         val autoDownloadPodcastIds = podcasts.filter { it.autoDownload }.map { it.id }.toSet()
         if (autoDownloadPodcastIds.isNotEmpty() && autoDownloadLimit > 0) {
             allEpisodes
-                .filter { it.podcastId in autoDownloadPodcastIds && !it.finished && it.status == "NOT_DOWNLOADED" }
+                .filter { it.podcastId in autoDownloadPodcastIds && !it.archived && !it.finished && it.status == "NOT_DOWNLOADED" }
                 .take(autoDownloadLimit)
                 .forEach { enqueueEpisode(context, dao, it) }
         }
@@ -587,6 +611,30 @@ private fun UnspliceApp() {
                 }
             },
             onDismiss = { podcastPendingRemoval = null }
+        )
+    }
+
+    episodePendingDeletion?.let { episode ->
+        AlertDialog(
+            onDismissRequest = { episodePendingDeletion = null },
+            title = { Text("Delete episode?") },
+            text = { Text("This removes the episode and its download from your library. It can appear again if the podcast feed still includes it.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    episodePendingDeletion = null
+                    removeEpisodeFromPlayer(episode.id)
+                    scope.launch {
+                        try {
+                            WorkManager.getInstance(context).cancelUniqueWork("episode-${episode.id}")
+                        } catch (_: Exception) {}
+                        deleteEpisodeAndCleanup(dao, context.filesDir, episode)
+                        message = "Episode deleted"
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { episodePendingDeletion = null }) { Text("Cancel") }
+            }
         )
     }
 
@@ -873,7 +921,10 @@ private fun UnspliceApp() {
                                     }
                                 }
                             },
-                            onToggleFinished = ::toggleEpisodeFinished
+                            onToggleFinished = ::toggleEpisodeFinished,
+                            onArchiveEpisode = ::archiveEpisode,
+                            onRestoreEpisode = { ep -> scope.launch { dao.setArchived(ep.id, false) } },
+                            onRequestDeleteEpisode = { ep -> episodePendingDeletion = ep }
                         )
                     }
                 }

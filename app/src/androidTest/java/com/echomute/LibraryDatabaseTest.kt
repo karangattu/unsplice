@@ -78,6 +78,47 @@ class LibraryDatabaseTest {
             assertEquals(listOf("new", "old", "undated-new", "undated-old"), dao.observeEpisodes("p").first().map { it.id })
         } finally { db.close() }
     }
+    @Test fun archivesAndRestoresPlayedEpisodes() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, LibraryDatabase::class.java).build()
+        try {
+            val dao = db.library()
+            dao.savePodcast(Podcast("p", "Show", "https://example.com/feed"))
+            dao.saveEpisode(Episode("e", "p", "Played", "https://example.com/e.mp3", finished = true))
+            dao.setArchived("e", true)
+            val archived = dao.episode("e")!!
+            assertTrue(archived.archived)
+            assertTrue(archived.finished)
+            dao.setArchived("e", false)
+            assertFalse(dao.episode("e")!!.archived)
+            assertTrue(dao.episode("e")!!.finished)
+        } finally { db.close() }
+    }
+
+    @Test fun migratesVersionEightDatabaseWithUnarchivedEpisodes() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "archive-migration-test.db"
+        context.deleteDatabase(name)
+        try {
+            SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name), null).use { db ->
+                db.execSQL("CREATE TABLE `podcasts` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `feedUrl` TEXT NOT NULL, `autoSkip` INTEGER NOT NULL, `artworkUrl` TEXT, `skipIntroSec` INTEGER NOT NULL DEFAULT 0, `skipOutroSec` INTEGER NOT NULL DEFAULT 0, `customSpeed` REAL, `trimSilence` INTEGER, `voiceBoost` INTEGER, `autoDownload` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE TABLE `episodes` (`id` TEXT NOT NULL, `podcastId` TEXT NOT NULL, `title` TEXT NOT NULL, `audioUrl` TEXT NOT NULL, `localPath` TEXT, `fingerprintPath` TEXT, `status` TEXT NOT NULL, `error` TEXT, `chaptersUrl` TEXT, `publishedAt` INTEGER, `positionMs` INTEGER NOT NULL DEFAULT 0, `finished` INTEGER NOT NULL DEFAULT 0, `durationMs` INTEGER, `description` TEXT, `starred` INTEGER NOT NULL DEFAULT 0, `transcriptUrl` TEXT, `transcriptType` TEXT, `rssDurationMs` INTEGER, `pscChaptersJson` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`podcastId`) REFERENCES `podcasts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+                db.execSQL("CREATE INDEX `index_episodes_podcastId` ON `episodes` (`podcastId`)")
+                db.execSQL("CREATE TABLE `ad_segments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `episodeId` TEXT NOT NULL, `startMs` INTEGER NOT NULL, `endMs` INTEGER NOT NULL, `source` TEXT NOT NULL DEFAULT 'repeat', `confidence` REAL NOT NULL DEFAULT 0.6, FOREIGN KEY(`episodeId`) REFERENCES `episodes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+                db.execSQL("CREATE INDEX `index_ad_segments_episodeId` ON `ad_segments` (`episodeId`)")
+                db.execSQL("INSERT INTO podcasts (id, title, feedUrl, autoSkip) VALUES ('p', 'Show', 'https://example.com/feed', 1)")
+                db.execSQL("INSERT INTO episodes (id, podcastId, title, audioUrl, status) VALUES ('e', 'p', 'One', 'https://example.com/one.mp3', 'NOT_DOWNLOADED')")
+                db.version = 8
+            }
+            val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name)
+                .addMigrations(LibraryDatabase.MIGRATION_8_9).build()
+            try {
+                val episode = db.library().episode("e")!!
+                assertFalse(episode.archived)
+                assertEquals("One", episode.title)
+            } finally { db.close() }
+        } finally { context.deleteDatabase(name) }
+    }
+
     @Test fun migratesVersionOneDatabaseKeepingSegments() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "migration-test.db"
@@ -93,7 +134,7 @@ class LibraryDatabaseTest {
             db.execSQL("INSERT INTO ad_segments (episodeId, startMs, endMs) VALUES ('e', 200000, 220000)")
             db.version = 1
         }
-        val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_1_2, LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
+        val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_1_2, LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9).build()
         try {
             val segment = db.library().segments("e").single()
             assertEquals("repeat", segment.source)
@@ -131,7 +172,7 @@ class LibraryDatabaseTest {
             db.execSQL("INSERT INTO episodes VALUES ('e', 'p', 'One', 'https://example.com/one.mp3', '/saved.mp3', NULL, 'READY', NULL, NULL, 123)")
             db.version = 3
         }
-        val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
+        val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9).build()
         try {
             assertEquals(false, db.library().podcast("p")?.autoSkip)
             assertNull(db.library().podcast("p")?.artworkUrl)

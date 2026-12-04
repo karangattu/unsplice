@@ -142,9 +142,11 @@ fun filterEpisodes(
     val trimmed = query.trim()
     return ordered.filter { ep ->
         val matchesFilter = when (filter) {
-            "Unplayed" -> !ep.finished
-            "Downloaded" -> !ep.localPath.isNullOrBlank()
-            else -> true
+            "Archived" -> ep.archived
+            "Unplayed" -> !ep.archived && !ep.finished
+            "Downloaded" -> !ep.archived && !ep.localPath.isNullOrBlank()
+            "All" -> !ep.archived
+            else -> !ep.archived
         }
         matchesFilter && (trimmed.isEmpty() || ep.title.contains(trimmed, ignoreCase = true))
     }

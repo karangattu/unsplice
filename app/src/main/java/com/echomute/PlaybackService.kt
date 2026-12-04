@@ -465,7 +465,7 @@ class PlaybackService : MediaLibraryService() {
                     "new_releases" -> {
                         val podcastsById = dao.observePodcasts().first().associateBy { it.id }
                         dao.observeAllEpisodes().first()
-                            .filter { !it.finished }
+                            .filter { !it.archived && !it.finished }
                             .take(25)
                             .map { ep -> playableEpisodeItem(ep, podcastsById[ep.podcastId]?.title.orEmpty()) }
                     }
@@ -475,7 +475,7 @@ class PlaybackService : MediaLibraryService() {
                     else -> if (parentId.startsWith("podcast:")) {
                         val podId = parentId.removePrefix("podcast:")
                         val pod = dao.podcast(podId)
-                        dao.episodesForPodcast(podId).map { ep -> playableEpisodeItem(ep, pod?.title.orEmpty()) }
+                        dao.episodesForPodcast(podId).filter { !it.archived }.map { ep -> playableEpisodeItem(ep, pod?.title.orEmpty()) }
                     } else emptyList()
                 }
                 future.set(LibraryResult.ofItemList(ImmutableList.copyOf(items), params))

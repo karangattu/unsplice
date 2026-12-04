@@ -82,7 +82,8 @@ class PlayerFeaturesTest {
             Episode("1", "p1", "Fresh", "https://a/1.mp3", publishedAt = 3_000L),
             Episode("2", "p1", "Halfway", "https://a/2.mp3", positionMs = 45_000L, durationMs = 90_000L, publishedAt = 2_000L),
             Episode("3", "p2", "Offline", "https://a/3.mp3", localPath = "/tmp/3.mp3", status = "READY", starred = true, publishedAt = 1_000L),
-            Episode("4", "p2", "Done", "https://a/4.mp3", finished = true, publishedAt = 4_000L)
+            Episode("4", "p2", "Done", "https://a/4.mp3", finished = true, publishedAt = 4_000L),
+            Episode("5", "p1", "Archived", "https://a/5.mp3", archived = true, publishedAt = 5_000L)
         )
         assertEquals(listOf("1", "2", "3"), filterSmartEpisodes(episodes, "New Releases").map { it.id })
         assertEquals(listOf("2"), filterSmartEpisodes(episodes, "In Progress").map { it.id })

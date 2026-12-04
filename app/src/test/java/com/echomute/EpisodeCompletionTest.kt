@@ -43,6 +43,9 @@ class EpisodeCompletionTest {
         override suspend fun setStarred(id: String, starred: Boolean) {
             episodes[id]?.let { episodes[id] = it.copy(starred = starred) }
         }
+        override suspend fun setArchived(id: String, archived: Boolean) {
+            episodes[id]?.let { episodes[id] = it.copy(archived = archived) }
+        }
         override suspend fun episode(id: String): Episode? = episodes[id]
         override suspend fun segments(id: String): List<AdSegment> = segmentsList.filter { it.episodeId == id }
         override fun observeAutoSkip(episodeId: String): Flow<Boolean?> = flowOf(null)

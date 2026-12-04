@@ -45,7 +45,8 @@ data class Episode(
     val transcriptUrl: String? = null,
     val transcriptType: String? = null,
     val rssDurationMs: Long? = null,
-    val pscChaptersJson: String? = null
+    val pscChaptersJson: String? = null,
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false
 )
 
 /** An episode whose audio has been downloaded. */
@@ -67,6 +68,12 @@ interface LibraryDao {
     @Upsert suspend fun savePodcast(podcast: Podcast)
     @Query("UPDATE podcasts SET artworkUrl = :url WHERE id = :id AND artworkUrl IS NULL") suspend fun setArtworkIfMissing(id: String, url: String)
     @Upsert suspend fun saveEpisode(episode: Episode)
+
+    @Transaction
+    suspend fun saveProcessedEpisode(episode: Episode) {
+        val existing = episode(episode.id) ?: return
+        saveEpisode(episode.copy(archived = existing.archived))
+    }
     @Insert suspend fun saveSegments(segments: List<AdSegment>)
 
     @Transaction
@@ -106,6 +113,7 @@ interface LibraryDao {
     @Query("UPDATE episodes SET positionMs = 0, finished = 1 WHERE id = :id") suspend fun markFinished(id: String)
     @Query("UPDATE episodes SET positionMs = 0, finished = :finished WHERE id = :id") suspend fun setFinished(id: String, finished: Boolean)
     @Query("UPDATE episodes SET starred = :starred WHERE id = :id") suspend fun setStarred(id: String, starred: Boolean)
+    @Query("UPDATE episodes SET archived = :archived WHERE id = :id") suspend fun setArchived(id: String, archived: Boolean)
     @Query("SELECT * FROM episodes WHERE id = :id") suspend fun episode(id: String): Episode?
     @Query("SELECT * FROM ad_segments WHERE episodeId = :id ORDER BY startMs") suspend fun segments(id: String): List<AdSegment>
     @Query("SELECT p.autoSkip FROM podcasts p JOIN episodes e ON e.podcastId = p.id WHERE e.id = :episodeId") fun observeAutoSkip(episodeId: String): Flow<Boolean?>
@@ -117,7 +125,7 @@ interface LibraryDao {
     @Query("DELETE FROM episodes WHERE id = :id") suspend fun deleteEpisode(id: String)
 }
 
-@Database(entities = [Podcast::class, Episode::class, AdSegment::class], version = 8, exportSchema = false)
+@Database(entities = [Podcast::class, Episode::class, AdSegment::class], version = 9, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -176,9 +184,14 @@ abstract class LibraryDatabase : RoomDatabase() {
                 )
             }
         }
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE episodes ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+            }
+        }
         @Volatile private var instance: LibraryDatabase? = null
         fun get(context: Context): LibraryDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "unsplice.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "unsplice.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { instance = it }
         }
     }
 }
