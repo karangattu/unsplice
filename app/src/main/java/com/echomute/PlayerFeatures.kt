@@ -73,6 +73,9 @@ fun filterSmartEpisodes(episodes: List<Episode>, filter: String, query: String =
     }
 }
 
+fun playedQueueItemIndices(itemIds: List<String>, currentIndex: Int, finishedIds: Set<String>): List<Int> =
+    itemIds.indices.filter { it != currentIndex && itemIds[it] in finishedIds }
+
 fun unplayedCountsByPodcast(episodes: List<Episode>): Map<String, Int> {
     val counts = HashMap<String, Int>()
     for (ep in episodes) {
@@ -134,8 +137,10 @@ object ListeningStatsStore {
 }
 
 const val AUTO_DELETE_PLAYED_KEY = "autoDeletePlayed"
+const val AUTO_ARCHIVE_PLAYED_KEY = "autoArchivePlayed"
 
 fun autoDeletePlayedEnabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(AUTO_DELETE_PLAYED_KEY, true)
+fun autoArchivePlayedEnabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(AUTO_ARCHIVE_PLAYED_KEY, false)
 
 fun isEpisodeCompleted(positionMs: Long, durationMs: Long?): Boolean {
     if (durationMs == null || durationMs <= 0L || positionMs <= 0L) return false
@@ -149,11 +154,13 @@ suspend fun finishEpisodeAndCleanup(
     dao: LibraryDao,
     filesDir: File,
     episode: Episode,
-    autoDeleteEnabled: Boolean
+    autoDeleteEnabled: Boolean,
+    autoArchiveEnabled: Boolean = false
 ): Episode {
     dao.markFinished(episode.id)
+    if (autoArchiveEnabled) dao.setArchived(episode.id, true)
     EpisodeProgressTracker.clear(episode.id)
-    val latest = dao.episode(episode.id) ?: episode
+    val latest = dao.episode(episode.id) ?: episode.copy(archived = episode.archived || autoArchiveEnabled)
     if (!autoDeleteEnabled || latest.starred) {
         return latest.copy(positionMs = 0L, finished = true)
     }

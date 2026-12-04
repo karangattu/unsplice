@@ -239,10 +239,11 @@ class PlaybackService : MediaLibraryService() {
             WorkManager.getInstance(this).cancelUniqueWork("episode-$id")
         } catch (_: Exception) {}
         val autoDelete = autoDeletePlayedEnabled(effectsPrefs)
+        val autoArchive = autoArchivePlayedEnabled(effectsPrefs)
         withContext(Dispatchers.IO) {
-            finishEpisodeAndCleanup(dao, filesDir, ep, autoDelete)
+            finishEpisodeAndCleanup(dao, filesDir, ep, autoDelete, autoArchive)
         }
-        if (autoDelete && !ep.starred) {
+        if (autoArchive || (autoDelete && !ep.starred)) {
             detachDeletedEpisode(id)
         }
     }
@@ -347,7 +348,10 @@ class PlaybackService : MediaLibraryService() {
         lastSavedProgress = id to position
         if (isEpisodeCompleted(position, duration)) {
             if (!player.isPlaying && !player.playWhenReady && finishedEpisodeIds.add(id)) {
-                scope.launch { dao.markFinished(id) }
+                scope.launch {
+                    dao.markFinished(id)
+                    if (autoArchivePlayedEnabled(effectsPrefs)) dao.setArchived(id, true)
+                }
             }
             return
         }

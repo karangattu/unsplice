@@ -5,6 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -72,6 +75,7 @@ class ShowDetailScreenTest {
                         onDeleteDownload = {},
                         onToggleFinished = {},
                         onArchiveEpisode = {},
+                        onArchivePlayedEpisodes = {},
                         onRestoreEpisode = {},
                         onRequestDeleteEpisode = {}
                     )
@@ -94,6 +98,7 @@ class ShowDetailScreenTest {
             audioUrl = "https://example.com/played.mp3", finished = true
         ))
         var deleteRequested = false
+        var archivePlayedRequested = false
         val filesDir = kotlin.io.path.createTempDirectory("episode-actions-test").toFile()
         try {
             compose.setContent {
@@ -107,7 +112,7 @@ class ShowDetailScreenTest {
                         activeProgressMap = emptyMap(),
                         filesDir = filesDir,
                         refreshing = false,
-                        podcastSettingsOpen = false,
+                        podcastSettingsOpen = true,
                         episodeFilter = if (episode.archived) "Archived" else "All",
                         episodeQuery = "",
                         episodeSearchOpen = false,
@@ -124,6 +129,7 @@ class ShowDetailScreenTest {
                         onCancelEpisode = {}, onAddToQueue = {}, onDeleteDownload = {},
                         onToggleFinished = {},
                         onArchiveEpisode = { episode = it.copy(archived = true) },
+                        onArchivePlayedEpisodes = { archivePlayedRequested = true },
                         onRestoreEpisode = { episode = it.copy(archived = false) },
                         onRequestDeleteEpisode = { deleteRequested = true }
                     )
@@ -133,9 +139,13 @@ class ShowDetailScreenTest {
             compose.onNodeWithText("Archive episode").assertIsDisplayed().performClick()
             compose.onNodeWithTag("episode-menu-played").performClick()
             compose.onNodeWithText("Restore episode").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("episode-card-played").performScrollTo().performTouchInput { swipeLeft() }
+            compose.onNodeWithTag("episode-card-played").performTouchInput { swipeLeft() }
             compose.onNodeWithTag("episode-menu-played").performClick()
             compose.onNodeWithText("Delete episode").assertIsDisplayed().performClick()
             assertTrue(deleteRequested)
+            compose.onNodeWithTag("archive-played-episodes").performScrollTo().performClick()
+            assertTrue(archivePlayedRequested)
         } finally { filesDir.deleteRecursively() }
     }
 

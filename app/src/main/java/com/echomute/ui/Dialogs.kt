@@ -248,6 +248,7 @@ internal fun SettingsDialog(
     trimSilence: Boolean,
     voiceBoost: Boolean,
     autoDeletePlayed: Boolean,
+    autoArchivePlayed: Boolean,
     autoDownloadLimit: Int,
     storageList: List<PodcastStorageUsage>,
     version: String?,
@@ -258,6 +259,7 @@ internal fun SettingsDialog(
     onTrimSilenceChange: (Boolean) -> Unit,
     onVoiceBoostChange: (Boolean) -> Unit,
     onAutoDeleteChange: (Boolean) -> Unit,
+    onAutoArchiveChange: (Boolean) -> Unit,
     onAutoDownloadLimitChange: () -> Unit,
     onClearPodcastStorage: (PodcastStorageUsage) -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -291,6 +293,8 @@ internal fun SettingsDialog(
                 SettingsSwitchRow("Voice boost (volume leveling)", voiceBoost, onVoiceBoostChange)
                 HorizontalDivider(color = UnspliceHairline)
                 SettingsSwitchRow("Delete episodes after playing", autoDeletePlayed, onAutoDeleteChange)
+                HorizontalDivider(color = UnspliceHairline)
+                SettingsSwitchRow("Archive episodes after playing", autoArchivePlayed, onAutoArchiveChange)
                 HorizontalDivider(color = UnspliceHairline)
                 SettingValueRow(
                     label = "Auto-download limit",

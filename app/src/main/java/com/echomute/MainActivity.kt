@@ -37,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -175,6 +176,7 @@ private fun UnspliceApp() {
     val trimSilence by playback.trimSilence.collectAsState()
     val voiceBoost by playback.voiceBoost.collectAsState()
     val autoDeletePlayed by playback.autoDeletePlayed.collectAsState()
+    val autoArchivePlayed by playback.autoArchivePlayed.collectAsState()
     val sleepLabel by playback.sleepLabel.collectAsState()
     val lastSkip by playback.lastSkip.collectAsState()
     val speed by playback.speed.collectAsState()
@@ -289,6 +291,16 @@ private fun UnspliceApp() {
         }
     }
 
+    fun removeEpisodeFromPlayer(id: String) {
+        controller?.let { player ->
+            val current = (0 until player.mediaItemCount).any { player.getMediaItemAt(it).mediaId == id && it == player.currentMediaItemIndex }
+            if (current) player.pause()
+            for (index in player.mediaItemCount - 1 downTo 0) {
+                if (player.getMediaItemAt(index).mediaId == id) player.removeMediaItem(index)
+            }
+        }
+    }
+
     fun toggleEpisodeFinished(episode: Episode) {
         scope.launch {
             if (!episode.finished) {
@@ -296,9 +308,11 @@ private fun UnspliceApp() {
                     WorkManager.getInstance(context).cancelUniqueWork("episode-${episode.id}")
                 } catch (_: Exception) {}
                 withContext(Dispatchers.IO) {
-                    finishEpisodeAndCleanup(dao, context.filesDir, episode, autoDeletePlayed)
+                    finishEpisodeAndCleanup(dao, context.filesDir, episode, autoDeletePlayed, autoArchivePlayed)
                 }
-                if (autoDeletePlayed && !episode.starred) {
+                if (autoArchivePlayed) {
+                    removeEpisodeFromPlayer(episode.id)
+                } else if (autoDeletePlayed && !episode.starred) {
                     controller?.let { player ->
                         for (idx in player.mediaItemCount - 1 downTo 0) {
                             if (player.getMediaItemAt(idx).mediaId == episode.id) {
@@ -343,16 +357,6 @@ private fun UnspliceApp() {
         update = checkForUpdate(context)
     }
 
-    fun removeEpisodeFromPlayer(id: String) {
-        controller?.let { player ->
-            val current = (0 until player.mediaItemCount).any { player.getMediaItemAt(it).mediaId == id && it == player.currentMediaItemIndex }
-            if (current) player.pause()
-            for (index in player.mediaItemCount - 1 downTo 0) {
-                if (player.getMediaItemAt(index).mediaId == id) player.removeMediaItem(index)
-            }
-        }
-    }
-
     fun archiveEpisode(episode: Episode) {
         removeEpisodeFromPlayer(episode.id)
         scope.launch {
@@ -361,8 +365,32 @@ private fun UnspliceApp() {
             } catch (_: Exception) {}
             EpisodeProgressTracker.clear(episode.id)
             dao.setArchived(episode.id, true)
+            val result = snackbarHostState.showSnackbar("Episode archived", actionLabel = "Undo")
+            if (result == SnackbarResult.ActionPerformed) dao.setArchived(episode.id, false)
         }
-        message = "Episode archived"
+    }
+
+    fun archivePlayedEpisodes() {
+        val podcastId = selected?.id ?: return
+        val played = episodes.filter { it.finished && !it.archived }
+        if (played.isEmpty()) {
+            message = "No played episodes to archive"
+            return
+        }
+        played.forEach { removeEpisodeFromPlayer(it.id) }
+        scope.launch {
+            played.forEach {
+                try {
+                    WorkManager.getInstance(context).cancelUniqueWork("episode-${it.id}")
+                } catch (_: Exception) {}
+            }
+            dao.archivePlayedEpisodes(podcastId)
+            val label = "${played.size} played episode${if (played.size == 1) "" else "s"} archived"
+            val result = snackbarHostState.showSnackbar(label, actionLabel = "Undo")
+            if (result == SnackbarResult.ActionPerformed) {
+                played.forEach { dao.setArchived(it.id, false) }
+            }
+        }
     }
 
     LaunchedEffect(podcasts, allEpisodes, autoDownloadLimit) {
@@ -561,6 +589,7 @@ private fun UnspliceApp() {
             trimSilence = trimSilence,
             voiceBoost = voiceBoost,
             autoDeletePlayed = autoDeletePlayed,
+            autoArchivePlayed = autoArchivePlayed,
             autoDownloadLimit = autoDownloadLimit,
             storageList = storageList,
             version = appVersion,
@@ -571,6 +600,7 @@ private fun UnspliceApp() {
             onTrimSilenceChange = { effectsPrefs.edit { putBoolean("trimSilence", it) } },
             onVoiceBoostChange = { effectsPrefs.edit { putBoolean("voiceBoost", it) } },
             onAutoDeleteChange = { effectsPrefs.edit { putBoolean(AUTO_DELETE_PLAYED_KEY, it) } },
+            onAutoArchiveChange = { effectsPrefs.edit { putBoolean(AUTO_ARCHIVE_PLAYED_KEY, it) } },
             onAutoDownloadLimitChange = {
                 val next = nextAutoDownloadLimit(autoDownloadLimit)
                 autoDownloadLimit = next
@@ -790,14 +820,34 @@ private fun UnspliceApp() {
                                             WorkManager.getInstance(context).cancelUniqueWork("episode-${ep.id}")
                                         } catch (_: Exception) {}
                                         withContext(Dispatchers.IO) {
-                                            finishEpisodeAndCleanup(dao, context.filesDir, ep, autoDeletePlayed)
+                                            finishEpisodeAndCleanup(dao, context.filesDir, ep, autoDeletePlayed, autoArchivePlayed)
                                         }
                                     } else {
                                         dao.markFinished(id)
                                     }
                                 }
                             },
-                            onRemoveItem = ::removeQueuedItem
+                            onRemoveItem = ::removeQueuedItem,
+                            canClearPlayed = playedQueueItemIndices(
+                                queue.map { it.mediaId },
+                                currentIndex,
+                                episodesById.values.filter { it.finished }.map { it.id }.toSet()
+                            ).isNotEmpty(),
+                            onClearPlayed = {
+                                var removed = 0
+                                controller?.let { player ->
+                                    val ids = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+                                    val finishedIds = episodesById.values.filter { it.finished }.map { it.id }.toSet()
+                                    val targets = playedQueueItemIndices(ids, player.currentMediaItemIndex, finishedIds).toSet()
+                                    for (index in player.mediaItemCount - 1 downTo 0) {
+                                        if (index in targets) {
+                                            player.removeMediaItem(index)
+                                            removed++
+                                        }
+                                    }
+                                }
+                                message = if (removed == 0) "No played episodes in Up Next" else "$removed played episode${if (removed == 1) "" else "s"} removed from Up Next"
+                            }
                         )
                     }
                     tab == "Filters" -> {
@@ -923,6 +973,7 @@ private fun UnspliceApp() {
                             },
                             onToggleFinished = ::toggleEpisodeFinished,
                             onArchiveEpisode = ::archiveEpisode,
+                            onArchivePlayedEpisodes = ::archivePlayedEpisodes,
                             onRestoreEpisode = { ep -> scope.launch { dao.setArchived(ep.id, false) } },
                             onRequestDeleteEpisode = { ep -> episodePendingDeletion = ep }
                         )

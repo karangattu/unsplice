@@ -127,6 +127,7 @@ internal fun ShowDetailScreen(
     onDeleteDownload: (Episode) -> Unit,
     onToggleFinished: (Episode) -> Unit,
     onArchiveEpisode: (Episode) -> Unit,
+    onArchivePlayedEpisodes: () -> Unit,
     onRestoreEpisode: (Episode) -> Unit,
     onRequestDeleteEpisode: (Episode) -> Unit
 ) {
@@ -311,6 +312,16 @@ internal fun ShowDetailScreen(
                                             }
                                             Spacer(Modifier.height(8.dp))
                                             OutlinedButton(
+                                                onClick = onArchivePlayedEpisodes,
+                                                enabled = episodes.any { it.finished && !it.archived },
+                                                shape = RoundedCornerShape(12.dp),
+                                                border = BorderStroke(1.dp, UnspliceHairline),
+                                                modifier = Modifier.fillMaxWidth().testTag("archive-played-episodes")
+                                            ) {
+                                                Text("Archive all played episodes", maxLines = 1, softWrap = false)
+                                            }
+                                            Spacer(Modifier.height(8.dp))
+                                            OutlinedButton(
                                                 onClick = onRequestRemovePodcast,
                                                 shape = RoundedCornerShape(12.dp),
                                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
@@ -457,8 +468,9 @@ private fun EpisodeCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
+            .testTag("episode-card-${episode.id}")
             .offset { IntOffset((swipeOffset * 0.35f).roundToInt(), 0) }
-            .pointerInput(episode.id, episode.finished) {
+            .pointerInput(episode.id, episode.finished, episode.archived) {
                 detectHorizontalDragGestures(
                     onDragStart = { dragAccumulated = 0f },
                     onDragCancel = { dragAccumulated = 0f },
@@ -466,7 +478,7 @@ private fun EpisodeCard(
                         if (dragAccumulated > 160f) {
                             onAddToQueue()
                         } else if (dragAccumulated < -160f) {
-                            onToggleFinished()
+                            if (episode.archived) onRestore() else onArchive()
                         }
                         dragAccumulated = 0f
                     },
@@ -526,6 +538,11 @@ private fun EpisodeCard(
                         )
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(if (episode.finished) "Mark unplayed" else "Mark played") },
+                            leadingIcon = { Icon(Icons.Filled.CheckCircle, contentDescription = null) },
+                            onClick = { menuOpen = false; onToggleFinished() }
+                        )
                         if (episode.archived) {
                             DropdownMenuItem(
                                 text = { Text("Restore episode") },

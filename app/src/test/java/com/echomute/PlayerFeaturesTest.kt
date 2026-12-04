@@ -15,6 +15,19 @@ class PlayerFeaturesTest {
         assertTrue(autoDeletePlayedEnabled(prefs))
     }
 
+    @Test fun autoArchivePlayedIsOffByDefaultAndRespectsOptIn() {
+        val prefs = FakePrefs()
+        assertEquals(false, autoArchivePlayedEnabled(prefs))
+        prefs.edit().putBoolean(AUTO_ARCHIVE_PLAYED_KEY, true).apply()
+        assertTrue(autoArchivePlayedEnabled(prefs))
+    }
+
+    @Test fun clearPlayedQueueKeepsCurrentAndUnplayedItems() {
+        val ids = listOf("played-before", "current", "fresh", "played-next")
+        val finished = setOf("played-before", "current", "played-next")
+        assertEquals(listOf(0, 3), playedQueueItemIndices(ids, currentIndex = 1, finishedIds = finished))
+    }
+
     @Test fun deletingEpisodeDownloadRemovesFilesAndResetsStatus() {
         val filesDir = kotlin.io.path.createTempDirectory("unsplice-files").toFile()
         try {

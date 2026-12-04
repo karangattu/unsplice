@@ -35,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -71,7 +72,9 @@ internal fun QueueTab(
     onPlayItem: (MediaItem) -> Unit,
     onMoveItem: (String, String) -> Unit,
     onFinishItem: (String) -> Unit,
-    onRemoveItem: (String) -> Unit
+    onRemoveItem: (String) -> Unit,
+    canClearPlayed: Boolean,
+    onClearPlayed: () -> Unit
 ) {
     val listState = rememberLazyListState()
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
@@ -80,7 +83,14 @@ internal fun QueueTab(
     val haptics = LocalHapticFeedback.current
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 10.dp)) {
-            Text("Up Next", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Up Next", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(
+                    onClick = onClearPlayed,
+                    enabled = canClearPlayed,
+                    modifier = Modifier.testTag("clear-played-queue")
+                ) { Text("Clear played") }
+            }
             Text(
                 formatQueueSummary(upcoming.size),
                 style = MaterialTheme.typography.bodySmall.tabular(),

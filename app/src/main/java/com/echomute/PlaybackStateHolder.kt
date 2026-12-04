@@ -87,6 +87,10 @@ internal class PlaybackStateHolder(context: Context) {
         .keyFlow("autoDeletePlayed")
         .map { autoDeletePlayedEnabled(effectsPrefs) }
         .stateIn(scope, SharingStarted.Eagerly, autoDeletePlayedEnabled(effectsPrefs))
+    val autoArchivePlayed: StateFlow<Boolean> = effectsPrefs
+        .keyFlow(AUTO_ARCHIVE_PLAYED_KEY)
+        .map { autoArchivePlayedEnabled(effectsPrefs) }
+        .stateIn(scope, SharingStarted.Eagerly, autoArchivePlayedEnabled(effectsPrefs))
 
     private var connectFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
     private var ticker: Job? = null

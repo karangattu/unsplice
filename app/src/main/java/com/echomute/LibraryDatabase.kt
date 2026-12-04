@@ -114,6 +114,12 @@ interface LibraryDao {
     @Query("UPDATE episodes SET positionMs = 0, finished = :finished WHERE id = :id") suspend fun setFinished(id: String, finished: Boolean)
     @Query("UPDATE episodes SET starred = :starred WHERE id = :id") suspend fun setStarred(id: String, starred: Boolean)
     @Query("UPDATE episodes SET archived = :archived WHERE id = :id") suspend fun setArchived(id: String, archived: Boolean)
+    @Transaction
+    suspend fun archivePlayedEpisodes(podcastId: String) {
+        for (episode in episodesForPodcast(podcastId)) {
+            if (episode.finished) setArchived(episode.id, true)
+        }
+    }
     @Query("SELECT * FROM episodes WHERE id = :id") suspend fun episode(id: String): Episode?
     @Query("SELECT * FROM ad_segments WHERE episodeId = :id ORDER BY startMs") suspend fun segments(id: String): List<AdSegment>
     @Query("SELECT p.autoSkip FROM podcasts p JOIN episodes e ON e.podcastId = p.id WHERE e.id = :episodeId") fun observeAutoSkip(episodeId: String): Flow<Boolean?>

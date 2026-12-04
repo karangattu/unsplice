@@ -280,6 +280,46 @@ class EpisodeCompletionTest {
     }
 
     @Test
+    fun autoArchivePreservesStarredDownloadAndArchivesPlayedEpisode() = runBlocking {
+        val filesDir = kotlin.io.path.createTempDirectory("unsplice-test").toFile()
+        try {
+            val dao = TestDao()
+            val epDir = File(filesDir, "episodes/ep-archive").apply { mkdirs() }
+            val audioFile = File(epDir, "audio.mp3").apply { writeText("audio") }
+            val episode = Episode(
+                id = "ep-archive", podcastId = "pod-1", title = "Starred",
+                audioUrl = "https://example.com/audio.mp3", localPath = audioFile.absolutePath,
+                status = "READY", starred = true
+            )
+            dao.saveEpisode(episode)
+
+            val result = finishEpisodeAndCleanup(
+                dao, filesDir, episode, autoDeleteEnabled = true, autoArchiveEnabled = true
+            )
+
+            assertTrue(result.finished)
+            assertTrue(result.archived)
+            assertEquals("READY", result.status)
+            assertTrue(audioFile.exists())
+            assertTrue(dao.episode(episode.id)!!.archived)
+        } finally { filesDir.deleteRecursively() }
+    }
+
+    @Test
+    fun archiveAllPlayedLeavesUnplayedEpisodesVisible() = runBlocking {
+        val dao = TestDao()
+        dao.saveEpisode(Episode("played", "pod-1", "Played", "u", finished = true))
+        dao.saveEpisode(Episode("fresh", "pod-1", "Fresh", "u"))
+        dao.saveEpisode(Episode("other", "pod-2", "Other", "u", finished = true))
+
+        dao.archivePlayedEpisodes("pod-1")
+
+        assertTrue(dao.episode("played")!!.archived)
+        assertFalse(dao.episode("fresh")!!.archived)
+        assertFalse(dao.episode("other")!!.archived)
+    }
+
+    @Test
     fun cleanupIsIdempotent() = runBlocking {
         val filesDir = kotlin.io.path.createTempDirectory("unsplice-test").toFile()
         try {
