@@ -1,15 +1,18 @@
 package com.echomute
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +23,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +60,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,11 +72,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,17 +84,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import java.io.File
-import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalFoundationApi::class)
+private enum class EpisodeActionState { Working, NotDownloaded, Ready }
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun ShowDetailScreen(
     podcast: Podcast,
@@ -195,11 +196,16 @@ internal fun ShowDetailScreen(
                 }
             }
         }
-        LazyColumn(
-            Modifier.weight(1f).testTag("episodes"),
-            contentPadding = PaddingValues(bottom = 80.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f)
         ) {
+            LazyColumn(
+                Modifier.fillMaxSize().testTag("episodes"),
+                contentPadding = PaddingValues(bottom = 80.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
             item(key = "show-header") {
                 Column {
                     Box(
@@ -435,6 +441,7 @@ internal fun ShowDetailScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -467,42 +474,46 @@ private fun EpisodeCard(
     onRequestDelete: () -> Unit
 ) {
     var menuOpen by remember(episode.id) { mutableStateOf(false) }
-    // The card leans toward a swipe and springs back when the finger lifts.
-    val swipe = remember(episode.id) { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val swipeOffset = swipe.value.coerceIn(-120f, 120f)
     val downloaded = remember(episode.id, episode.localPath, episode.status) {
         episode.localPath != null && File(episode.localPath).isFile
     }
-    Surface(
+    SwipeActionBox(
+        key = episode.id,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .testTag("episode-card-${episode.id}")
-            .offset { IntOffset((swipeOffset * 0.35f).roundToInt(), 0) }
-            .pointerInput(episode.id, episode.finished, episode.archived) {
-                var travelled = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { travelled = 0f },
-                    onDragCancel = { scope.launch { swipe.animateTo(0f, UnspliceMotion.pop()) } },
-                    onDragEnd = {
-                        if (travelled > 160f) {
-                            onAddToQueue()
-                        } else if (travelled < -160f) {
-                            if (episode.archived) onRestore() else onArchive()
-                        }
-                        scope.launch { swipe.animateTo(0f, UnspliceMotion.pop()) }
-                    },
-                    onHorizontalDrag = { _, dragAmount ->
-                        travelled += dragAmount
-                        scope.launch { swipe.snapTo(travelled) }
-                    }
-                )
-            },
-        shape = RoundedCornerShape(18.dp),
-        color = UnspliceSurface,
-        border = BorderStroke(1.dp, UnspliceHairline)
+            .testTag("episode-card-${episode.id}"),
+        rightAction = SwipeAction(
+            icon = Icons.AutoMirrored.Filled.PlaylistAdd,
+            label = "Up Next",
+            tint = UnspliceMint,
+            background = UnspliceMintContainer,
+            onTrigger = onAddToQueue
+        ),
+        leftAction = if (episode.archived) {
+            SwipeAction(
+                icon = Icons.Filled.Unarchive,
+                label = "Restore",
+                tint = UnspliceMint,
+                background = UnspliceMintContainer,
+                onTrigger = onRestore
+            )
+        } else {
+            SwipeAction(
+                icon = Icons.Filled.Archive,
+                label = "Archive",
+                tint = UnspliceAmber,
+                background = UnspliceAmberContainer,
+                onTrigger = onArchive
+            )
+        }
     ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = UnspliceSurface,
+            border = BorderStroke(1.dp, UnspliceHairline)
+        ) {
         // Notes, ad breaks and progress come and go; the card grows and shrinks to fit them smoothly.
         Column(Modifier.animateContentSize(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle)).padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -797,33 +808,51 @@ private fun EpisodeCard(
                     Text("Play", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
                 val isWorking = activeProgress != null || episode.status in listOf("DOWNLOADING", "QUEUED", "PROCESSING")
-                if (isWorking) {
-                    OutlinedButton(
-                        modifier = Modifier.testTag("cancel-${episode.id}"),
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        border = BorderStroke(1.dp, UnspliceHairline),
-                        onClick = onCancel
-                    ) {
-                        Text("Cancel", maxLines = 1, softWrap = false, color = UnspliceSlate)
-                    }
-                } else if (episode.status != "READY") {
-                    FilledTonalButton(
-                        onClick = onDownload,
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = UnspliceSurfaceElevated,
-                            contentColor = UnspliceIvory
-                        )
-                    ) {
-                        Icon(
-                            if (episode.status == "FAILED") Icons.Filled.Refresh else Icons.Filled.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(if (episode.status == "FAILED") "Retry" else "Download", maxLines = 1, softWrap = false)
+                val actionState = when {
+                    isWorking -> EpisodeActionState.Working
+                    episode.status != "READY" -> EpisodeActionState.NotDownloaded
+                    else -> EpisodeActionState.Ready
+                }
+                AnimatedContent(
+                    targetState = actionState,
+                    transitionSpec = {
+                        (fadeIn(tween(UnspliceMotion.Quick)) + scaleIn(UnspliceMotion.pop(), initialScale = 0.92f))
+                            .togetherWith(fadeOut(tween(UnspliceMotion.Quick)))
+                    },
+                    label = "episodeActionState"
+                ) { state ->
+                    when (state) {
+                        EpisodeActionState.Working -> {
+                            OutlinedButton(
+                                modifier = Modifier.testTag("cancel-${episode.id}"),
+                                shape = RoundedCornerShape(50),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                border = BorderStroke(1.dp, UnspliceHairline),
+                                onClick = onCancel
+                            ) {
+                                Text("Cancel", maxLines = 1, softWrap = false, color = UnspliceSlate)
+                            }
+                        }
+                        EpisodeActionState.NotDownloaded -> {
+                            FilledTonalButton(
+                                onClick = onDownload,
+                                shape = RoundedCornerShape(50),
+                                contentPadding = PaddingValues(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = UnspliceSurfaceElevated,
+                                    contentColor = UnspliceIvory
+                                )
+                            ) {
+                                Icon(
+                                    if (episode.status == "FAILED") Icons.Filled.Refresh else Icons.Filled.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (episode.status == "FAILED") "Retry" else "Download", maxLines = 1, softWrap = false)
+                            }
+                        }
+                        EpisodeActionState.Ready -> Spacer(Modifier.width(0.dp))
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -861,5 +890,6 @@ private fun EpisodeCard(
                 }
             }
         }
+    }
     }
 }

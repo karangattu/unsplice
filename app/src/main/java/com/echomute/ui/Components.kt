@@ -223,13 +223,12 @@ internal fun PlaybackProgress(
     segments: List<AdSegment>,
     chapters: List<Chapter> = emptyList(),
     autoSkip: Boolean = true,
+    highlightSkip: Boolean = false,
     onSeek: (Long) -> Unit
 ) {
     if (duration <= 0) return
     var scrubPosition by remember(duration) { mutableStateOf<Long?>(null) }
     val shownPosition = scrubPosition ?: position
-    // The player reports position four times a second. Gliding to each report keeps the bar and
-    // thumb moving smoothly while playing, and shows a seek travelling to its target.
     val glideMillis by animateFloatAsState(
         targetValue = shownPosition.toFloat(),
         animationSpec = if (scrubPosition != null) snap() else tween(UnspliceMotion.Standard, easing = LinearEasing),
@@ -237,6 +236,14 @@ internal fun PlaybackProgress(
     )
     val glidePosition = glideMillis.toLong()
     val fraction = (glidePosition.toFloat() / duration).coerceIn(0f, 1f)
+    val skipPulse = remember { Animatable(0f) }
+    LaunchedEffect(highlightSkip) {
+        if (highlightSkip) {
+            skipPulse.snapTo(0f)
+            skipPulse.animateTo(1f, tween(220, easing = UnspliceMotion.Settle))
+            skipPulse.animateTo(0f, tween(480, easing = UnspliceMotion.Leave))
+        }
+    }
     val activeChapter = remember(chapters, shownPosition, duration) { currentChapter(chapters, shownPosition, duration) }
     Column {
         if (activeChapter != null && activeChapter.title.isNotBlank()) {
@@ -281,7 +288,25 @@ internal fun PlaybackProgress(
                     val rawEnd = (ad.endMs.toFloat() / duration).coerceIn(0f, 1f) * size.width
                     val end = maxOf(rawEnd, (start + minWidthPx).coerceAtMost(size.width))
                     val color = if (autoSkip && ad.confidence >= AUTO_SKIP_CONFIDENCE) UnspliceAmber else UnspliceAmber.copy(alpha = 0.55f)
-                    if (end > start) drawLine(color, Offset(start, y), Offset(end, y), size.height, StrokeCap.Round)
+                    if (end > start) {
+                        drawLine(color, Offset(start, y), Offset(end, y), size.height, StrokeCap.Round)
+                        if (skipPulse.value > 0f && kotlin.math.abs(position - ad.endMs) <= 5_000L) {
+                            drawLine(
+                                UnspliceMint.copy(alpha = 0.65f * skipPulse.value),
+                                Offset(start, y),
+                                Offset(end, y),
+                                size.height + 6.dp.toPx() * skipPulse.value,
+                                StrokeCap.Round
+                            )
+                        }
+                    }
+                }
+                if (skipPulse.value > 0f) {
+                    drawCircle(
+                        color = UnspliceMint.copy(alpha = 0.45f * skipPulse.value),
+                        radius = 8.dp.toPx() + 10.dp.toPx() * skipPulse.value,
+                        center = Offset(size.width * fraction, y)
+                    )
                 }
                 chapters.forEach { chapter ->
                     if (chapter.startMs in 1 until duration) {
@@ -326,13 +351,27 @@ internal fun PlaybackProgress(
 }
 
 @Composable
-internal fun MiniPlaybackProgress(position: Long, duration: Long, segments: List<AdSegment>, autoSkip: Boolean = true) {
+internal fun MiniPlaybackProgress(
+    position: Long,
+    duration: Long,
+    segments: List<AdSegment>,
+    autoSkip: Boolean = true,
+    highlightSkip: Boolean = false
+) {
     if (duration <= 0) return
     val glideMillis by animateFloatAsState(
         targetValue = position.toFloat(),
         animationSpec = tween(UnspliceMotion.Standard, easing = LinearEasing),
         label = "miniPosition"
     )
+    val skipPulse = remember { Animatable(0f) }
+    LaunchedEffect(highlightSkip) {
+        if (highlightSkip) {
+            skipPulse.snapTo(0f)
+            skipPulse.animateTo(1f, tween(220, easing = UnspliceMotion.Settle))
+            skipPulse.animateTo(0f, tween(480, easing = UnspliceMotion.Leave))
+        }
+    }
     val glidingPosition = glideMillis.toLong()
     val fraction = (glidingPosition.toFloat() / duration).coerceIn(0f, 1f)
     Canvas(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).clearAndSetSemantics { }) {
@@ -346,6 +385,15 @@ internal fun MiniPlaybackProgress(position: Long, duration: Long, segments: List
             val end = maxOf(rawEnd, (start + minWidthPx).coerceAtMost(size.width))
             val color = if (autoSkip && ad.confidence >= AUTO_SKIP_CONFIDENCE) UnspliceAmber else UnspliceAmber.copy(alpha = 0.55f)
             if (end > start) drawLine(color, Offset(start, y), Offset(end, y), size.height, StrokeCap.Round)
+        }
+        if (skipPulse.value > 0f) {
+            drawLine(
+                UnspliceMint.copy(alpha = 0.6f * skipPulse.value),
+                Offset(0f, y),
+                Offset(size.width * fraction, y),
+                size.height + 2.dp.toPx() * skipPulse.value,
+                StrokeCap.Round
+            )
         }
     }
 }

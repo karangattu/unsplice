@@ -2,9 +2,13 @@ package com.echomute
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -91,6 +95,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun MiniPlayerBar(
     title: String,
@@ -106,7 +111,9 @@ internal fun MiniPlayerBar(
     onTogglePlayPause: () -> Unit,
     onExpand: () -> Unit,
     onSkipAd: (AdSegment) -> Unit,
-    onUndoSkip: () -> Unit
+    onUndoSkip: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null
 ) {
     // The border warms to amber while an ad break is playing and cools again afterwards.
     val borderColor by animateColorAsState(
@@ -132,12 +139,25 @@ internal fun MiniPlayerBar(
                     .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PodcastArtwork(
-                    title = artistName.ifBlank { title },
-                    url = artworkUrl,
-                    size = 44.dp,
-                    cornerRadius = 11.dp
-                )
+                val miniArtModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+                    with(sharedTransitionScope) {
+                        Modifier.sharedElement(
+                            rememberSharedContentState(key = "player-artwork"),
+                            animatedVisibilityScope = animatedVisibilityScope,
+                            boundsTransform = { _, _ -> tween(UnspliceMotion.Slow, easing = UnspliceMotion.Settle) }
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+                Box(miniArtModifier) {
+                    PodcastArtwork(
+                        title = artistName.ifBlank { title },
+                        url = artworkUrl,
+                        size = 44.dp,
+                        cornerRadius = 11.dp
+                    )
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -198,7 +218,7 @@ internal fun MiniPlayerBar(
             val progressBottom by animateDpAsState(if (adToolsVisible) 6.dp else 4.dp, tween(UnspliceMotion.Standard), label = "miniProgressInset")
             if (duration > 0) {
                 Box(Modifier.padding(horizontal = 12.dp).padding(bottom = progressBottom)) {
-                    MiniPlaybackProgress(position, duration, segments, autoSkip)
+                    MiniPlaybackProgress(position, duration, segments, autoSkip, highlightSkip = showUndoSkip)
                 }
             }
             // "Skip ad" and "Undo skip" slide open under the controls instead of jumping into place.
@@ -247,7 +267,7 @@ internal fun MiniPlayerBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun NowPlayingSheet(
     visible: Boolean,
@@ -290,14 +310,18 @@ internal fun NowPlayingSheet(
     onKeepSegment: (AdSegment) -> Unit,
     onScanAds: () -> Unit,
     onSkipAd: (AdSegment) -> Unit,
-    onUndoSkip: () -> Unit
+    onUndoSkip: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null
 ) {
-    val auraColor = rememberPodcastAuraColor(artistName.ifBlank { title }, artworkUrl)
+    val rawAuraColor = rememberPodcastAuraColor(artistName.ifBlank { title }, artworkUrl)
+    val auraColor by animateColorAsState(rawAuraColor, tween(UnspliceMotion.Slow), label = "playerAura")
+    val artScale by animateFloatAsState(if (playing) 1f else 0.93f, UnspliceMotion.pop(), label = "artworkScale")
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically(tween(UnspliceMotion.Slow, easing = UnspliceMotion.Settle)) { it } + fadeIn(tween(UnspliceMotion.Quick)),
         exit = slideOutVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Leave)) { it }
     ) {
+        val sheetVisibilityScope = this
         BackHandler(enabled = visible, onBack = onCollapse)
         // The sheet follows the finger while it is dragged down, then springs back unless it was
         // pulled far enough to close.
@@ -386,12 +410,30 @@ internal fun NowPlayingSheet(
                                 CircleShape
                             )
                     ) {
-                        PodcastArtwork(
-                            title = artistName.ifBlank { title },
-                            url = artworkUrl,
-                            size = 228.dp,
-                            cornerRadius = 22.dp
-                        )
+                        val sheetArtModifier = if (sharedTransitionScope != null) {
+                            with(sharedTransitionScope) {
+                                Modifier.sharedElement(
+                                    rememberSharedContentState(key = "player-artwork"),
+                                    animatedVisibilityScope = sheetVisibilityScope,
+                                    boundsTransform = { _, _ -> tween(UnspliceMotion.Slow, easing = UnspliceMotion.Settle) }
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+                        Box(
+                            sheetArtModifier.graphicsLayer {
+                                scaleX = artScale
+                                scaleY = artScale
+                            }
+                        ) {
+                            PodcastArtwork(
+                                title = artistName.ifBlank { title },
+                                url = artworkUrl,
+                                size = 228.dp,
+                                cornerRadius = 22.dp
+                            )
+                        }
                     }
                     Spacer(Modifier.height(18.dp))
                     Column(Modifier.fillMaxWidth()) {
@@ -477,7 +519,7 @@ internal fun NowPlayingSheet(
                         }
                     }
                     Spacer(Modifier.height(18.dp))
-                    PlaybackProgress(position, duration, segments, chapters, autoSkip, onSeek)
+                    PlaybackProgress(position, duration, segments, chapters, autoSkip, highlightSkip = showUndoSkip, onSeek = onSeek)
                     Spacer(Modifier.height(14.dp))
                     Row(
                         Modifier.fillMaxWidth(),

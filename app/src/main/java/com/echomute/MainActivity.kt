@@ -15,10 +15,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
@@ -217,6 +221,7 @@ private fun UnspliceApp() {
     var autoDownloadLimit by remember { mutableStateOf(effectsPrefs.getInt(AUTO_DOWNLOAD_LIMIT_KEY, 2)) }
     var tab by remember { mutableStateOf("Library") }
     var playerExpanded by remember { mutableStateOf(false) }
+    var libraryRefreshing by remember { mutableStateOf(false) }
     var oldestFirst by rememberSaveable { mutableStateOf(false) }
     val appVersion = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     var update by remember { mutableStateOf<AppRelease?>(null) }
@@ -756,7 +761,10 @@ private fun UnspliceApp() {
         else -> selectedId?.let { Screen.Show(it) } ?: Screen.Library
     }
 
-    Box(Modifier.fillMaxSize()) {
+    @OptIn(ExperimentalSharedTransitionApi::class)
+    SharedTransitionLayout {
+        val sharedTransitionScope = this
+        Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { if (!playerExpanded) NoticeHost() },
@@ -820,7 +828,9 @@ private fun UnspliceApp() {
                             onTogglePlayPause = ::togglePlayPause,
                             onExpand = { playerExpanded = true },
                             onSkipAd = ::skipAdSegment,
-                            onUndoSkip = ::undoLastSkip
+                            onUndoSkip = ::undoLastSkip,
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = this
                         )
                     }
                     HorizontalDivider(color = UnspliceHairline, thickness = 0.8.dp)
@@ -836,11 +846,21 @@ private fun UnspliceApp() {
                                 selected = isSelected,
                                 onClick = { tab = destination; selectedId = null },
                                 icon = {
-                                    if (destination == "Up Next" && upcoming.isNotEmpty()) {
+                                    if (destination == "Up Next") {
                                         BadgedBox(
                                             badge = {
-                                                Badge(containerColor = UnspliceMint, contentColor = UnspliceOnMint) {
-                                                    Text("${upcoming.size}", style = MaterialTheme.typography.labelSmall.tabular())
+                                                androidx.compose.animation.AnimatedVisibility(
+                                                    visible = upcoming.isNotEmpty(),
+                                                    enter = scaleIn(UnspliceMotion.pop()) + fadeIn(tween(UnspliceMotion.Quick)),
+                                                    exit = scaleOut(tween(UnspliceMotion.Quick)) + fadeOut(tween(UnspliceMotion.Quick))
+                                                ) {
+                                                    Badge(containerColor = UnspliceMint, contentColor = UnspliceOnMint) {
+                                                        RollingCountText(
+                                                            count = upcoming.size,
+                                                            style = MaterialTheme.typography.labelSmall.tabular(),
+                                                            color = UnspliceOnMint
+                                                        )
+                                                    }
                                                 }
                                             }
                                         ) {
@@ -983,6 +1003,18 @@ private fun UnspliceApp() {
                             gridLayout = gridLayout,
                             update = update,
                             updateDownload = updateDownload,
+                            refreshing = libraryRefreshing,
+                            onRefresh = {
+                                scope.launch {
+                                    libraryRefreshing = true
+                                    try {
+                                        DefaultSubscription.refreshFeeds(context, dao)
+                                        Notices.show("Library refreshed", NoticeKind.Success)
+                                    } finally {
+                                        libraryRefreshing = false
+                                    }
+                                }
+                            },
                             onToggleLayout = { gridLayout = !gridLayout },
                             onOpenStats = { showStatsDialog = true },
                             onOpenSettings = { showSettingsDialog = true },
@@ -1113,8 +1145,10 @@ private fun UnspliceApp() {
             onKeepSegment = ::keepSegment,
             onScanAds = { playingEpisode?.let(::startDownload) },
             onSkipAd = ::skipAdSegment,
-            onUndoSkip = ::undoLastSkip
+            onUndoSkip = ::undoLastSkip,
+            sharedTransitionScope = sharedTransitionScope
         )
+        }
     }
 }
 

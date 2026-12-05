@@ -1,10 +1,8 @@
 package com.echomute
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -41,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,19 +46,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
-import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -127,9 +120,6 @@ internal fun QueueTab(
                             ?: podcastsById.values.firstOrNull { it.title == artist }
                         val show = (podcast?.title ?: artist).ifBlank { title }
                         val published = (episode?.publishedAt ?: item.toQueueItem().publishedAt)?.let(::formatPublished)
-                        // The card leans toward a swipe and springs back when the finger lifts.
-                        val swipe = remember(id) { Animatable(0f) }
-                        val scope = rememberCoroutineScope()
                         val finishItem by rememberUpdatedState { onFinishItem(id) }
                         val cardBrush = if (isCurrent) {
                             Brush.horizontalGradient(
@@ -138,42 +128,37 @@ internal fun QueueTab(
                         } else {
                             null
                         }
-                        Surface(
+                        SwipeActionBox(
+                            key = id,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .offset { IntOffset((swipe.value.coerceIn(-120f, 0f) * 0.35f).roundToInt(), 0) }
-                                .testTag("queue-$title")
-                                .pointerInput(id) {
-                                    var travelled = 0f
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { travelled = 0f },
-                                        onDragCancel = { scope.launch { swipe.animateTo(0f, UnspliceMotion.pop()) } },
-                                        onDragEnd = {
-                                            if (travelled < -160f) finishItem()
-                                            scope.launch { swipe.animateTo(0f, UnspliceMotion.pop()) }
-                                        },
-                                        onHorizontalDrag = { _, amount ->
-                                            travelled += amount
-                                            scope.launch { swipe.snapTo(travelled) }
-                                        }
-                                    )
-                                },
-                            color = when {
-                                isDragging -> UnspliceSurfaceElevated
-                                isCurrent -> Color.Transparent
-                                else -> UnspliceSurface
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                when {
-                                    isDragging -> UnspliceMint
-                                    isCurrent -> UnspliceMint.copy(alpha = 0.35f)
-                                    else -> UnspliceHairline
-                                }
-                            ),
-                            shadowElevation = if (isDragging) 10.dp else 0.dp,
-                            shape = RoundedCornerShape(18.dp)
+                                .testTag("queue-$title"),
+                            leftAction = SwipeAction(
+                                icon = Icons.Filled.CheckCircle,
+                                label = "Done",
+                                tint = UnspliceMint,
+                                background = UnspliceMintContainer,
+                                onTrigger = { finishItem() }
+                            )
                         ) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = when {
+                                    isDragging -> UnspliceSurfaceElevated
+                                    isCurrent -> Color.Transparent
+                                    else -> UnspliceSurface
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    when {
+                                        isDragging -> UnspliceMint
+                                        isCurrent -> UnspliceMint.copy(alpha = 0.35f)
+                                        else -> UnspliceHairline
+                                    }
+                                ),
+                                shadowElevation = if (isDragging) 10.dp else 0.dp,
+                                shape = RoundedCornerShape(18.dp)
+                            ) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -245,6 +230,7 @@ internal fun QueueTab(
                                     onRemove = { onRemoveItem(id) }
                                 )
                             }
+                        }
                         }
                     }
                 }
