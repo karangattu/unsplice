@@ -1,5 +1,11 @@
 package com.echomute
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -130,64 +136,71 @@ internal fun LibraryTab(
                 )
             }
         }
-        update?.let { release ->
-            val bannerShape = RoundedCornerShape(16.dp)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .clip(bannerShape)
-                    .background(Brush.horizontalGradient(listOf(UnspliceMintContainer, UnspliceSurfaceElevated)))
-                    .border(1.dp, UnspliceMint.copy(alpha = 0.32f), bannerShape)
-                    .testTag("update-banner")
-            ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(UnspliceMint.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = UnspliceMint, modifier = Modifier.size(18.dp))
+        // The update banner folds down from under the header, and folds away again.
+        AnimatedVisibility(
+            visible = update != null,
+            enter = expandVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle)) + fadeIn(tween(UnspliceMotion.Quick)),
+            exit = shrinkVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Leave)) + fadeOut(tween(UnspliceMotion.Quick))
+        ) {
+            update?.let { release ->
+                val bannerShape = RoundedCornerShape(16.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clip(bannerShape)
+                        .background(Brush.horizontalGradient(listOf(UnspliceMintContainer, UnspliceSurfaceElevated)))
+                        .border(1.dp, UnspliceMint.copy(alpha = 0.32f), bannerShape)
+                        .testTag("update-banner")
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(UnspliceMint.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = UnspliceMint, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Unsplice v${release.version} is available", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    if (updateDownload.active) {
+                                        val percent = updateDownload.fraction?.let { " ${(it * 100).toInt()}%" }.orEmpty()
+                                        "Downloading update$percent…"
+                                    } else {
+                                        "Tap download to update in place."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    color = UnspliceOnMintContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            FilledTonalButton(
+                                onClick = { onDownloadUpdate(release) },
+                                enabled = !updateDownload.active,
+                                shape = RoundedCornerShape(20.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = UnspliceMint,
+                                    contentColor = UnspliceOnMint
+                                )
+                            ) {
+                                Text(
+                                    if (updateDownload.active) "Downloading…" else "Download",
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Unsplice v${release.version} is available", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                if (updateDownload.active) {
-                                    val percent = updateDownload.fraction?.let { " ${(it * 100).toInt()}%" }.orEmpty()
-                                    "Downloading update$percent…"
-                                } else {
-                                    "Tap download to update in place."
-                                },
-                                style = MaterialTheme.typography.bodySmall.tabular(),
-                                color = UnspliceOnMintContainer.copy(alpha = 0.85f)
-                            )
+                        if (updateDownload.active) {
+                            Spacer(Modifier.height(10.dp))
+                            UnspliceProgressBar(fraction = updateDownload.fraction, height = 4.dp)
                         }
-                        Spacer(Modifier.width(8.dp))
-                        FilledTonalButton(
-                            onClick = { onDownloadUpdate(release) },
-                            enabled = !updateDownload.active,
-                            shape = RoundedCornerShape(20.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = UnspliceMint,
-                                contentColor = UnspliceOnMint
-                            )
-                        ) {
-                            Text(
-                                if (updateDownload.active) "Downloading…" else "Download",
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                    if (updateDownload.active) {
-                        Spacer(Modifier.height(10.dp))
-                        UnspliceProgressBar(fraction = updateDownload.fraction, height = 4.dp)
                     }
                 }
             }

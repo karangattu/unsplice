@@ -12,13 +12,25 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.FilterList
@@ -34,10 +46,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,7 +75,6 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -88,18 +95,60 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Where the app is right now. [depth] orders screens so a deeper one slides in over a shallower one. */
+private sealed interface Screen {
+    val depth: Int
+    data object Library : Screen { override val depth = 0 }
+    data object Filters : Screen { override val depth = 1 }
+    data object Discover : Screen { override val depth = 2 }
+    data object UpNext : Screen { override val depth = 3 }
+    data class Show(val podcastId: String) : Screen { override val depth = 4 }
+}
+
+/**
+ * Tabs drift in from the direction of travel. A show pushes in from the right over the library,
+ * and slides away to the right again when the user goes back.
+ */
+private fun screenTransition(initial: Screen, target: Screen): ContentTransform {
+    if (initial is Screen.Show || target is Screen.Show) {
+        return if (target is Screen.Show) {
+            slideInHorizontally(tween(UnspliceMotion.Slow, easing = UnspliceMotion.Settle)) { it }
+                .togetherWith(
+                    slideOutHorizontally(tween(UnspliceMotion.Slow, easing = UnspliceMotion.Leave)) { -it / 4 } +
+                        fadeOut(tween(UnspliceMotion.Slow))
+                )
+                .apply { targetContentZIndex = 1f }
+        } else {
+            (slideInHorizontally(tween(UnspliceMotion.Slow, easing = UnspliceMotion.Settle)) { -it / 4 } + fadeIn(tween(UnspliceMotion.Quick)))
+                .togetherWith(slideOutHorizontally(tween(UnspliceMotion.Slow, easing = UnspliceMotion.Leave)) { it })
+                .apply { targetContentZIndex = -1f }
+        }
+    }
+    val direction = if (target.depth >= initial.depth) 1 else -1
+    return (slideInHorizontally(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle)) { direction * it / 12 } +
+        fadeIn(tween(UnspliceMotion.Quick)))
+        .togetherWith(
+            slideOutHorizontally(tween(UnspliceMotion.Quick, easing = UnspliceMotion.Leave)) { -direction * it / 12 } +
+                fadeOut(tween(UnspliceMotion.Quick))
+        )
+}
+
+/** What the mini player shows. Kept around so it can animate out with its text still on screen. */
+private data class MiniPlayerLabels(val title: String, val artist: String, val artworkUrl: String?)
+
 @Composable
 private fun UnspliceApp() {
     val context = LocalContext.current
     val dao = remember { LibraryDatabase.get(context).library() }
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
+    // Notices are queued from anywhere; this is the one loop that puts them on screen.
+    LaunchedEffect(Unit) { Notices.run() }
 
     var pendingDownloadId by rememberSaveable { mutableStateOf<String?>(null) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         val episodeId = pendingDownloadId
         pendingDownloadId = null
-        if (episodeId != null) scope.launch { dao.episode(episodeId)?.let { enqueueEpisode(context, dao, it) } }
+        if (episodeId != null) scope.launch { dao.episode(episodeId)?.let { enqueueEpisode(context, dao, it, announce = true) } }
     }
 
     fun startDownload(episode: Episode) {
@@ -107,7 +156,7 @@ private fun UnspliceApp() {
             pendingDownloadId = episode.id
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            scope.launch { enqueueEpisode(context, dao, episode) }
+            scope.launch { enqueueEpisode(context, dao, episode, announce = true) }
         }
     }
 
@@ -125,30 +174,13 @@ private fun UnspliceApp() {
     var searching by remember { mutableStateOf(false) }
     var feedUrl by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var podcastPendingRemoval by remember { mutableStateOf<Podcast?>(null) }
     var episodePendingDeletion by remember { mutableStateOf<Episode?>(null) }
     var gridLayout by rememberSaveable { mutableStateOf(false) }
     var showStatsDialog by rememberSaveable { mutableStateOf(false) }
     var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
-    var podcastSettingsOpen by rememberSaveable(selectedId) { mutableStateOf(false) }
     var transcriptDialogEpisode by remember { mutableStateOf<Pair<String, List<TranscriptLine>>?>(null) }
-
-    val selected = selectedId?.let { podcastsById[it] }
-    val episodeFlow = remember(selectedId) { selectedId?.let { dao.observeEpisodes(it) } }
-    val episodes = if (episodeFlow != null) episodeFlow.collectAsState(initial = emptyList()).value else emptyList()
-    val podcastSegmentsFlow = remember(selectedId) { selectedId?.let { dao.observePodcastSegments(it) } }
-    val podcastSegments = if (podcastSegmentsFlow != null) podcastSegmentsFlow.collectAsState(initial = emptyList()).value else emptyList()
-    val segmentsByEpisode = remember(podcastSegments) { podcastSegments.groupBy { it.episodeId } }
-
-    var episodeFilter by rememberSaveable(selectedId) { mutableStateOf("All") }
-    var episodeQuery by rememberSaveable(selectedId) { mutableStateOf("") }
-    var episodeSearchOpen by rememberSaveable(selectedId) { mutableStateOf(false) }
-    var expandedSegmentEpisodes by rememberSaveable(selectedId) { mutableStateOf(emptyList<String>()) }
-    var expandedNotesEpisodes by rememberSaveable(selectedId) { mutableStateOf(emptyList<String>()) }
-    val expandedSegmentSet = remember(expandedSegmentEpisodes) { expandedSegmentEpisodes.toSet() }
-    val expandedNotesSet = remember(expandedNotesEpisodes) { expandedNotesEpisodes.toSet() }
 
     var smartFilter by rememberSaveable { mutableStateOf("New Releases") }
     var smartQuery by rememberSaveable { mutableStateOf("") }
@@ -186,7 +218,6 @@ private fun UnspliceApp() {
     var tab by remember { mutableStateOf("Library") }
     var playerExpanded by remember { mutableStateOf(false) }
     var oldestFirst by rememberSaveable { mutableStateOf(false) }
-    var refreshing by remember { mutableStateOf(false) }
     val appVersion = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     var update by remember { mutableStateOf<AppRelease?>(null) }
     val updateFlow = remember { MutableStateFlow(UpdateDownload()) }
@@ -194,28 +225,19 @@ private fun UnspliceApp() {
     var updateChecking by remember { mutableStateOf(false) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        UserMessages.messages.collect { message = it }
-    }
-
-    LaunchedEffect(message) {
-        val current = message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(current)
-        if (message == current) message = null
-    }
-
     fun mediaItem(episode: Episode, podcast: Podcast): MediaItem {
         val local = episode.localPath?.let(::File)?.takeIf { it.isFile }
         return QueueItem(episode.id, local?.toURI()?.toString() ?: episode.audioUrl, episode.title, podcast.title, episode.publishedAt).toMediaItem()
     }
 
-    fun prepareForPlayback(episode: Episode) {
+    /** Makes sure the episode is downloaded and scanned in the background; [announce] reports the result as a notice. */
+    fun prepareForPlayback(episode: Episode, announce: Boolean = false) {
         if (episode.status !in listOf("DOWNLOADING", "QUEUED", "PROCESSING", "READY")) {
-            scope.launch { enqueueEpisode(context, dao, episode) }
+            scope.launch { enqueueEpisode(context, dao, episode, announce = announce) }
         } else if (episode.status == "READY") {
             scope.launch {
                 if (dao.segments(episode.id).isEmpty() && (omnyClip(episode.audioUrl) != null || art19ClipUrl(episode.audioUrl) != null)) {
-                    enqueueEpisode(context, dao, episode)
+                    enqueueEpisode(context, dao, episode, announce = announce)
                 }
             }
         }
@@ -223,7 +245,7 @@ private fun UnspliceApp() {
 
     fun playEpisode(episode: Episode, podcast: Podcast, seekToMs: Long = 0L) {
         val player = controller ?: run {
-            message = "Player is starting. Try again."
+            Notices.show("Player is starting. Try again.", NoticeKind.Error)
             return
         }
         val existing = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == episode.id }
@@ -243,12 +265,12 @@ private fun UnspliceApp() {
         }
         player.prepare()
         player.play()
-        prepareForPlayback(episode)
+        prepareForPlayback(episode, announce = true)
     }
 
     fun addToQueue(episode: Episode, podcast: Podcast) {
         val player = controller ?: run {
-            message = "Player is starting. Try again."
+            Notices.show("Player is starting. Try again.", NoticeKind.Error)
             return
         }
         val existing = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == episode.id }
@@ -256,22 +278,34 @@ private fun UnspliceApp() {
             if (existing != null) player.removeMediaItem(existing)
             player.addMediaItem(mediaItem(episode, podcast))
             prepareForPlayback(episode)
-            message = "Added to Up Next"
+            Notices.show("Added to Up Next", NoticeKind.Success)
         } else {
-            message = "Already in Up Next"
+            Notices.show("Already in Up Next", NoticeKind.Info)
         }
     }
 
     fun removeQueuedItem(id: String) {
         val player = controller ?: return
         val index = (player.currentMediaItemIndex.coerceAtLeast(0) until player.mediaItemCount)
-            .firstOrNull { player.getMediaItemAt(it).mediaId == id }
-        if (index != null) player.removeMediaItem(index)
+            .firstOrNull { player.getMediaItemAt(it).mediaId == id } ?: return
+        val removed = player.getMediaItemAt(index)
+        player.removeMediaItem(index)
+        Notices.show(
+            AppNotice(
+                text = "Removed from Up Next",
+                kind = NoticeKind.Success,
+                actionLabel = "Undo",
+                onAction = {
+                    // Back where it was, or at the end if the queue has shrunk since.
+                    controller?.addMediaItem(index.coerceAtMost(controller?.mediaItemCount ?: 0), removed)
+                }
+            )
+        )
     }
 
     fun playNext(episode: Episode, podcast: Podcast) {
         val player = controller ?: run {
-            message = "Player is starting. Try again."
+            Notices.show("Player is starting. Try again.", NoticeKind.Error)
             return
         }
         val existing = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == episode.id }
@@ -282,12 +316,12 @@ private fun UnspliceApp() {
                 minOf(player.currentMediaItemIndex + 1, player.mediaItemCount - 1)
             }
             if (target >= 0) player.moveMediaItem(existing, target)
-            message = "Moved to play next"
+            Notices.show("Moved to play next", NoticeKind.Success)
         } else {
             val insertAt = playNextInsertIndex(player.currentMediaItemIndex, player.mediaItemCount)
             player.addMediaItem(insertAt, mediaItem(episode, podcast))
             prepareForPlayback(episode)
-            message = "Playing next"
+            Notices.show("Playing next", NoticeKind.Success)
         }
     }
 
@@ -328,8 +362,17 @@ private fun UnspliceApp() {
                         }
                     }
                 }
+                Notices.show(
+                    AppNotice(
+                        text = "Marked as played",
+                        kind = NoticeKind.Success,
+                        actionLabel = "Undo",
+                        onAction = { scope.launch { dao.setFinished(episode.id, false) } }
+                    )
+                )
             } else {
                 dao.setFinished(episode.id, false)
+                Notices.show("Marked as unplayed", NoticeKind.Info)
             }
         }
     }
@@ -365,16 +408,21 @@ private fun UnspliceApp() {
             } catch (_: Exception) {}
             EpisodeProgressTracker.clear(episode.id)
             dao.setArchived(episode.id, true)
-            val result = snackbarHostState.showSnackbar("Episode archived", actionLabel = "Undo")
-            if (result == SnackbarResult.ActionPerformed) dao.setArchived(episode.id, false)
+            Notices.show(
+                AppNotice(
+                    text = "Episode archived",
+                    kind = NoticeKind.Success,
+                    actionLabel = "Undo",
+                    onAction = { scope.launch { dao.setArchived(episode.id, false) } }
+                )
+            )
         }
     }
 
-    fun archivePlayedEpisodes() {
-        val podcastId = selected?.id ?: return
+    fun archivePlayedEpisodes(podcastId: String, episodes: List<Episode>) {
         val played = episodes.filter { it.finished && !it.archived }
         if (played.isEmpty()) {
-            message = "No played episodes to archive"
+            Notices.show("No played episodes to archive", NoticeKind.Info)
             return
         }
         played.forEach { removeEpisodeFromPlayer(it.id) }
@@ -386,10 +434,14 @@ private fun UnspliceApp() {
             }
             dao.archivePlayedEpisodes(podcastId)
             val label = "${played.size} played episode${if (played.size == 1) "" else "s"} archived"
-            val result = snackbarHostState.showSnackbar(label, actionLabel = "Undo")
-            if (result == SnackbarResult.ActionPerformed) {
-                played.forEach { dao.setArchived(it.id, false) }
-            }
+            Notices.show(
+                AppNotice(
+                    text = label,
+                    kind = NoticeKind.Success,
+                    actionLabel = "Undo",
+                    onAction = { scope.launch { played.forEach { dao.setArchived(it.id, false) } } }
+                )
+            )
         }
     }
 
@@ -416,14 +468,13 @@ private fun UnspliceApp() {
         val trimmed = url.trim()
         if (trimmed.isEmpty()) return
         loading = true
-        message = null
         try {
-            DefaultSubscription.subscribeFeed(trimmed, dao)
+            val podcastId = DefaultSubscription.subscribeFeed(trimmed, dao)
             feedUrl = ""
             searchResults = emptyList()
-            message = "Subscribed"
+            Notices.show("Subscribed to ${dao.podcast(podcastId)?.title ?: "podcast"}", NoticeKind.Success)
         } catch (e: Exception) {
-            message = e.message ?: "Could not load the feed"
+            Notices.show(e.message ?: "Could not load the feed", NoticeKind.Error)
         } finally {
             loading = false
         }
@@ -447,7 +498,7 @@ private fun UnspliceApp() {
                 updateFlow.value = UpdateDownload()
             } catch (e: Exception) {
                 updateFlow.value = UpdateDownload()
-                message = "Update failed: ${e.message ?: "could not download the APK"}"
+                Notices.show("Update failed: ${e.message ?: "could not download the APK"}", NoticeKind.Error)
             }
         }
     }
@@ -482,13 +533,12 @@ private fun UnspliceApp() {
         if (searching || searchQuery.isBlank()) return
         scope.launch {
             searching = true
-            message = null
             try {
                 val results = withContext(Dispatchers.IO) { searchPodcasts(searchQuery) }
                 searchResults = results
-                if (results.isEmpty()) message = "No podcasts found. Check your connection or try a different search."
+                if (results.isEmpty()) Notices.show("No podcasts found. Check your connection or try a different search.", NoticeKind.Info)
             } catch (e: Exception) {
-                message = e.message ?: "Search failed"
+                Notices.show(e.message ?: "Search failed", NoticeKind.Error)
             } finally {
                 searching = false
             }
@@ -509,7 +559,7 @@ private fun UnspliceApp() {
             }
             val grouped = groupTranscriptLines(words)
             if (grouped.isEmpty()) {
-                message = "No transcript available for this episode."
+                Notices.show("No transcript available for this episode.", NoticeKind.Info)
             } else {
                 transcriptDialogEpisode = episode.id to grouped
             }
@@ -544,6 +594,26 @@ private fun UnspliceApp() {
             }
             if (id != null) dao.segments(id).filter { it.startMs == start }.forEach { dao.deleteSegment(it.id) }
             controller?.seekTo(start + 1)
+            Notices.show("Skip undone", NoticeKind.Info)
+        }
+    }
+
+    fun deleteDownload(episode: Episode) {
+        scope.launch {
+            if (!removePastItemsIfSafe(setOf(episode.id))) {
+                Notices.show("Remove this episode from Up Next before deleting its download.", NoticeKind.Error)
+            } else {
+                dao.saveEpisode(withContext(Dispatchers.IO) { deleteEpisodeDownload(context.filesDir, episode) })
+                dao.deleteSegments(episode.id)
+                Notices.show("Download deleted", NoticeKind.Success)
+            }
+        }
+    }
+
+    fun keepSegment(segment: AdSegment) {
+        scope.launch {
+            dao.deleteSegment(segment.id)
+            Notices.show("Ad break kept. It will play from now on.", NoticeKind.Success)
         }
     }
 
@@ -569,7 +639,7 @@ private fun UnspliceApp() {
                             )
                         )
                     )
-                    message = "Marked ${formatTime(line.startMs)} as ad segment"
+                    Notices.show("Marked ${formatTime(line.startMs)} as ad segment", NoticeKind.Success)
                 }
             },
             onDismiss = { transcriptDialogEpisode = null }
@@ -616,6 +686,7 @@ private fun UnspliceApp() {
                         }
                     }
                     showSettingsDialog = false
+                    Notices.show("Deleted ${usage.episodeCount} downloaded episode${if (usage.episodeCount == 1) "" else "s"} of ${usage.title}", NoticeKind.Success)
                 }
             },
             onCheckForUpdates = { checkForUpdates() },
@@ -632,11 +703,12 @@ private fun UnspliceApp() {
                 scope.launch {
                     val podEpisodes = dao.episodesForPodcast(targetPodcast.id)
                     if (!removePastItemsIfSafe(podEpisodes.map { it.id }.toSet())) {
-                        message = "Remove episodes for this podcast from Up Next before removing it."
+                        Notices.show("Remove episodes for this podcast from Up Next before removing it.", NoticeKind.Error)
                     } else {
                         podEpisodes.forEach { File(context.filesDir, "episodes/${it.id}").deleteRecursively() }
                         dao.deletePodcast(targetPodcast.id)
                         if (selectedId == targetPodcast.id) selectedId = null
+                        Notices.show("Removed ${targetPodcast.title}", NoticeKind.Success)
                     }
                 }
             },
@@ -658,7 +730,7 @@ private fun UnspliceApp() {
                             WorkManager.getInstance(context).cancelUniqueWork("episode-${episode.id}")
                         } catch (_: Exception) {}
                         deleteEpisodeAndCleanup(dao, context.filesDir, episode)
-                        message = "Episode deleted"
+                        Notices.show("Episode deleted", NoticeKind.Success)
                     }
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
@@ -677,57 +749,67 @@ private fun UnspliceApp() {
     val currentAutoSkip = playingPodcast?.autoSkip ?: true
     val currentAd = segments.firstOrNull { position >= it.startMs && position < it.endMs }
     val showUndoSkip = lastSkip == currentId && currentId != null
+    val screen = when {
+        tab == "Up Next" -> Screen.UpNext
+        tab == "Filters" -> Screen.Filters
+        tab == "Discover" -> Screen.Discover
+        else -> selectedId?.let { Screen.Show(it) } ?: Screen.Library
+    }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = {
-                SnackbarHost(snackbarHostState) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        shape = RoundedCornerShape(14.dp),
-                        containerColor = UnspliceSurfaceBright,
-                        contentColor = UnspliceIvory,
-                        actionColor = UnspliceMint
-                    )
-                }
-            },
+            snackbarHost = { if (!playerExpanded) NoticeHost() },
             bottomBar = {
                 Column {
-                    val failure = playbackFailure
-                    if (failure != null) {
-                        Surface(color = UnspliceSurfaceBright, modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                                Text(
-                                    failure.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                )
-                                TextButton(onClick = {
-                                    controller?.prepare()
-                                    controller?.play()
-                                    playback.clearError()
-                                }) { Text("Retry", color = UnspliceMint) }
-                                TextButton(onClick = {
-                                    val player = controller
-                                    val id = failure.mediaId
-                                    if (player != null && id != null) {
-                                        val index = (0 until player.mediaItemCount).firstOrNull {
-                                            player.getMediaItemAt(it).mediaId == id
+                    // The last failure and the last episode stay on screen while their views animate out.
+                    val failure = retainLast(playbackFailure)
+                    AnimatedVisibility(
+                        visible = playbackFailure != null,
+                        enter = expandVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle)) + fadeIn(tween(UnspliceMotion.Quick)),
+                        exit = shrinkVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Leave)) + fadeOut(tween(UnspliceMotion.Quick))
+                    ) {
+                        failure?.let { shown ->
+                            Surface(color = UnspliceSurfaceBright, modifier = Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                                    Text(
+                                        shown.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    TextButton(onClick = {
+                                        controller?.prepare()
+                                        controller?.play()
+                                        playback.clearError()
+                                    }) { Text("Retry", color = UnspliceMint) }
+                                    TextButton(onClick = {
+                                        val player = controller
+                                        val id = shown.mediaId
+                                        if (player != null && id != null) {
+                                            val index = (0 until player.mediaItemCount).firstOrNull {
+                                                player.getMediaItemAt(it).mediaId == id
+                                            }
+                                            if (index != null) player.removeMediaItem(index)
                                         }
-                                        if (index != null) player.removeMediaItem(index)
-                                    }
-                                    playback.clearError()
-                                }) { Text("Skip", color = UnspliceMint) }
+                                        playback.clearError()
+                                    }) { Text("Skip", color = UnspliceMint) }
+                                }
                             }
                         }
                     }
-                    if (currentId != null && controller != null && !playerExpanded) {
+                    val miniPlayerVisible = currentId != null && controller != null && !playerExpanded
+                    val miniPlayerLabels = retainLast(currentId?.let { MiniPlayerLabels(currentTitle, currentArtist, playingPodcast?.artworkUrl) })
+                    // The mini player rises from behind the navigation bar when playback starts and sinks back when it stops.
+                    AnimatedVisibility(
+                        visible = miniPlayerVisible,
+                        enter = slideInVertically(UnspliceMotion.pop()) { it } + fadeIn(tween(UnspliceMotion.Quick)),
+                        exit = slideOutVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Leave)) { it } + fadeOut(tween(UnspliceMotion.Quick))
+                    ) {
                         MiniPlayerBar(
-                            title = currentTitle,
-                            artistName = currentArtist,
-                            artworkUrl = playingPodcast?.artworkUrl,
+                            title = miniPlayerLabels?.title.orEmpty(),
+                            artistName = miniPlayerLabels?.artist.orEmpty(),
+                            artworkUrl = miniPlayerLabels?.artworkUrl,
                             playing = playing,
                             position = position,
                             duration = duration,
@@ -782,9 +864,14 @@ private fun UnspliceApp() {
                 }
             }
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                when {
-                    tab == "Up Next" -> {
+            AnimatedContent(
+                targetState = screen,
+                transitionSpec = { screenTransition(initialState, targetState) },
+                modifier = Modifier.fillMaxSize().padding(padding),
+                label = "screen"
+            ) { target ->
+                when (target) {
+                    Screen.UpNext -> {
                         QueueTab(
                             upcoming = upcoming,
                             currentId = currentId,
@@ -796,8 +883,8 @@ private fun UnspliceApp() {
                                     if (found != null) {
                                         val move = queueSelectionMove(player.currentMediaItemIndex, found)
                                         if (move != null) player.moveMediaItem(move.first, move.second)
-                                        val target = move?.second ?: found
-                                        if (target != player.currentMediaItemIndex || player.playbackState == Player.STATE_ENDED) player.seekTo(target, 0)
+                                        val targetIndex = move?.second ?: found
+                                        if (targetIndex != player.currentMediaItemIndex || player.playbackState == Player.STATE_ENDED) player.seekTo(targetIndex, 0)
                                         if (player.playbackState == Player.STATE_IDLE) player.prepare()
                                         player.play()
                                     }
@@ -846,11 +933,14 @@ private fun UnspliceApp() {
                                         }
                                     }
                                 }
-                                message = if (removed == 0) "No played episodes in Up Next" else "$removed played episode${if (removed == 1) "" else "s"} removed from Up Next"
+                                Notices.show(
+                                    if (removed == 0) "No played episodes in Up Next" else "$removed played episode${if (removed == 1) "" else "s"} removed from Up Next",
+                                    if (removed == 0) NoticeKind.Info else NoticeKind.Success
+                                )
                             }
                         )
                     }
-                    tab == "Filters" -> {
+                    Screen.Filters -> {
                         val filteredSmart = remember(allEpisodes, smartFilter, smartQuery) {
                             filterSmartEpisodes(allEpisodes, smartFilter, smartQuery)
                         }
@@ -866,7 +956,7 @@ private fun UnspliceApp() {
                             onPlayEpisode = { ep, pod -> playEpisode(ep, pod) }
                         )
                     }
-                    tab == "Discover" -> {
+                    Screen.Discover -> {
                         DiscoverTab(
                             searchQuery = searchQuery,
                             searching = searching,
@@ -884,7 +974,7 @@ private fun UnspliceApp() {
                             }
                         )
                     }
-                    selected == null -> {
+                    Screen.Library -> {
                         LibraryTab(
                             version = appVersion,
                             podcasts = podcasts,
@@ -902,76 +992,34 @@ private fun UnspliceApp() {
                             onOpenDiscover = { tab = "Discover" }
                         )
                     }
-                    else -> {
-                        val visibleEpisodes = remember(episodes, episodeQuery, episodeFilter, oldestFirst) {
-                            filterEpisodes(episodes, episodeQuery, episodeFilter, oldestFirst)
-                        }
-                        ShowDetailScreen(
-                            podcast = selected,
-                            episodes = episodes,
-                            visibleEpisodes = visibleEpisodes,
-                            unplayedCount = unplayedCounts[selected.id] ?: 0,
-                            segmentsByEpisode = segmentsByEpisode,
+                    is Screen.Show -> podcastsById[target.podcastId]?.let { podcast ->
+                        ShowDetailRoute(
+                            podcast = podcast,
+                            dao = dao,
+                            unplayedCount = unplayedCounts[podcast.id] ?: 0,
+                            oldestFirst = oldestFirst,
                             activeProgressMap = activeProgressMap,
                             filesDir = context.filesDir,
-                            refreshing = refreshing,
-                            podcastSettingsOpen = podcastSettingsOpen,
-                            episodeFilter = episodeFilter,
-                            episodeQuery = episodeQuery,
-                            episodeSearchOpen = episodeSearchOpen,
-                            oldestFirst = oldestFirst,
-                            expandedSegmentSet = expandedSegmentSet,
-                            expandedNotesSet = expandedNotesSet,
                             onBack = { selectedId = null },
-                            onRefresh = {
-                                scope.launch {
-                                    refreshing = true
-                                    try {
-                                        DefaultSubscription.subscribeFeed(selected.feedUrl, dao)
-                                    } catch (e: Exception) {
-                                        message = e.message ?: "Could not refresh the feed"
-                                    } finally {
-                                        refreshing = false
-                                    }
-                                }
-                            },
-                            onTogglePodcastSettings = { podcastSettingsOpen = !podcastSettingsOpen },
-                            onUpdatePodcast = { updated -> scope.launch { dao.savePodcast(updated) } },
-                            onRequestRemovePodcast = { podcastPendingRemoval = selected },
-                            onFilterChange = { episodeFilter = it },
-                            onToggleSearch = {
-                                episodeSearchOpen = !episodeSearchOpen
-                                if (!episodeSearchOpen) episodeQuery = ""
-                            },
-                            onQueryChange = { episodeQuery = it },
                             onToggleSort = { oldestFirst = !oldestFirst },
-                            onToggleNotes = { id ->
-                                expandedNotesEpisodes = if (id in expandedNotesSet) expandedNotesEpisodes - id else expandedNotesEpisodes + id
-                            },
-                            onToggleSegments = { id ->
-                                expandedSegmentEpisodes = if (id in expandedSegmentSet) expandedSegmentEpisodes - id else expandedSegmentEpisodes + id
-                            },
-                            onToggleStar = { ep -> scope.launch { dao.setStarred(ep.id, !ep.starred) } },
-                            onSeekTimestamp = { ep, ms -> playEpisode(ep, selected, seekToMs = ms) },
-                            onKeepSegment = { seg -> scope.launch { dao.deleteSegment(seg.id) } },
+                            onPlayEpisode = ::playEpisode,
+                            onPlayNext = ::playNext,
+                            onAddToQueue = ::addToQueue,
+                            onSeekTimestamp = { ep, pod, ms -> playEpisode(ep, pod, seekToMs = ms) },
                             onScanAgain = ::startDownload,
-                            onOpenTranscript = ::openTranscriptFor,
-                            onPlayEpisode = { ep -> playEpisode(ep, selected) },
-                            onPlayNext = { ep -> playNext(ep, selected) },
                             onDownloadEpisode = ::startDownload,
-                            onCancelEpisode = { ep -> scope.launch { cancelEpisode(context, dao, ep) } },
-                            onAddToQueue = { ep -> addToQueue(ep, selected) },
-                            onDeleteDownload = { ep ->
+                            onCancelEpisode = { ep ->
                                 scope.launch {
-                                    if (!removePastItemsIfSafe(setOf(ep.id))) {
-                                        message = "Remove this episode from Up Next before deleting its download."
-                                    } else {
-                                        dao.saveEpisode(withContext(Dispatchers.IO) { deleteEpisodeDownload(context.filesDir, ep) })
-                                        dao.deleteSegments(ep.id)
-                                    }
+                                    cancelEpisode(context, dao, ep)
+                                    Notices.show("Download cancelled", NoticeKind.Info)
                                 }
                             },
+                            onDeleteDownload = ::deleteDownload,
                             onToggleFinished = ::toggleEpisodeFinished,
+                            onToggleStar = { ep -> scope.launch { dao.setStarred(ep.id, !ep.starred) } },
+                            onKeepSegment = ::keepSegment,
+                            onOpenTranscript = ::openTranscriptFor,
+                            onRequestRemovePodcast = { podcastPendingRemoval = it },
                             onArchiveEpisode = ::archiveEpisode,
                             onArchivePlayedEpisodes = ::archivePlayedEpisodes,
                             onRestoreEpisode = { ep -> scope.launch { dao.setArchived(ep.id, false) } },
@@ -1031,10 +1079,19 @@ private fun UnspliceApp() {
                     putLong("sleepUntilEpochMs", next.untilEpochMs)
                     putBoolean("sleepEndOfEpisode", next.endOfEpisode)
                 }
+                Notices.show(
+                    when {
+                        next.endOfEpisode -> "Sleep timer: end of episode"
+                        next.untilEpochMs > now -> "Sleep timer set for ${next.label}"
+                        else -> "Sleep timer off"
+                    },
+                    NoticeKind.Info
+                )
             },
             onToggleAutoSkip = {
                 playingPodcast?.let { pod ->
                     scope.launch { dao.savePodcast(pod.copy(autoSkip = !pod.autoSkip)) }
+                    Notices.show("Auto-skip ${if (pod.autoSkip) "off" else "on"} for ${pod.title}", NoticeKind.Info)
                 }
             },
             onToggleChapters = { showPlayerChapters = !showPlayerChapters },
@@ -1046,12 +1103,14 @@ private fun UnspliceApp() {
                 scope.launch {
                     if (skippedSeg != null) {
                         dao.deleteSegment(skippedSeg.id)
+                        Notices.show("Chapter will play again", NoticeKind.Info)
                     } else if (chEnd > ch.startMs) {
                         dao.saveSegments(listOf(AdSegment(episodeId = id, startMs = ch.startMs, endMs = chEnd, source = "chapter", confidence = 0.9f)))
+                        Notices.show("Chapter set to skip", NoticeKind.Success)
                     }
                 }
             },
-            onKeepSegment = { seg -> scope.launch { dao.deleteSegment(seg.id) } },
+            onKeepSegment = ::keepSegment,
             onScanAds = { playingEpisode?.let(::startDownload) },
             onSkipAd = ::skipAdSegment,
             onUndoSkip = ::undoLastSkip
@@ -1059,10 +1118,127 @@ private fun UnspliceApp() {
     }
 }
 
-private suspend fun enqueueEpisode(context: android.content.Context, dao: LibraryDao, episode: Episode) {
+/**
+ * A podcast's episodes with their own filter, search, refresh and expansion state. Keeping that
+ * state here, rather than in the app root, lets the screen keep rendering while it animates away.
+ */
+@Composable
+private fun ShowDetailRoute(
+    podcast: Podcast,
+    dao: LibraryDao,
+    unplayedCount: Int,
+    oldestFirst: Boolean,
+    activeProgressMap: Map<String, EpisodeProgress>,
+    filesDir: File,
+    onBack: () -> Unit,
+    onToggleSort: () -> Unit,
+    onPlayEpisode: (Episode, Podcast) -> Unit,
+    onPlayNext: (Episode, Podcast) -> Unit,
+    onAddToQueue: (Episode, Podcast) -> Unit,
+    onSeekTimestamp: (Episode, Podcast, Long) -> Unit,
+    onScanAgain: (Episode) -> Unit,
+    onDownloadEpisode: (Episode) -> Unit,
+    onCancelEpisode: (Episode) -> Unit,
+    onDeleteDownload: (Episode) -> Unit,
+    onToggleFinished: (Episode) -> Unit,
+    onToggleStar: (Episode) -> Unit,
+    onKeepSegment: (AdSegment) -> Unit,
+    onOpenTranscript: (Episode) -> Unit,
+    onRequestRemovePodcast: (Podcast) -> Unit,
+    onArchiveEpisode: (Episode) -> Unit,
+    onArchivePlayedEpisodes: (String, List<Episode>) -> Unit,
+    onRestoreEpisode: (Episode) -> Unit,
+    onRequestDeleteEpisode: (Episode) -> Unit
+) {
+    val episodes by remember(podcast.id) { dao.observeEpisodes(podcast.id) }.collectAsState(initial = emptyList())
+    val podcastSegments by remember(podcast.id) { dao.observePodcastSegments(podcast.id) }.collectAsState(initial = emptyList())
+    val segmentsByEpisode = remember(podcastSegments) { podcastSegments.groupBy { it.episodeId } }
+    var podcastSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    var episodeFilter by rememberSaveable { mutableStateOf("All") }
+    var episodeQuery by rememberSaveable { mutableStateOf("") }
+    var episodeSearchOpen by rememberSaveable { mutableStateOf(false) }
+    var expandedSegmentEpisodes by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var expandedNotesEpisodes by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val expandedSegmentSet = remember(expandedSegmentEpisodes) { expandedSegmentEpisodes.toSet() }
+    val expandedNotesSet = remember(expandedNotesEpisodes) { expandedNotesEpisodes.toSet() }
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val visibleEpisodes = remember(episodes, episodeQuery, episodeFilter, oldestFirst) {
+        filterEpisodes(episodes, episodeQuery, episodeFilter, oldestFirst)
+    }
+    ShowDetailScreen(
+        podcast = podcast,
+        episodes = episodes,
+        visibleEpisodes = visibleEpisodes,
+        unplayedCount = unplayedCount,
+        segmentsByEpisode = segmentsByEpisode,
+        activeProgressMap = activeProgressMap,
+        filesDir = filesDir,
+        refreshing = refreshing,
+        podcastSettingsOpen = podcastSettingsOpen,
+        episodeFilter = episodeFilter,
+        episodeQuery = episodeQuery,
+        episodeSearchOpen = episodeSearchOpen,
+        oldestFirst = oldestFirst,
+        expandedSegmentSet = expandedSegmentSet,
+        expandedNotesSet = expandedNotesSet,
+        onBack = onBack,
+        onRefresh = {
+            scope.launch {
+                refreshing = true
+                val known = dao.episodesForPodcast(podcast.id).map { it.id }.toSet()
+                try {
+                    DefaultSubscription.subscribeFeed(podcast.feedUrl, dao)
+                    val fresh = dao.episodesForPodcast(podcast.id).count { it.id !in known }
+                    Notices.show(if (fresh > 0) "$fresh new episode${if (fresh == 1) "" else "s"}" else "Episodes are up to date", NoticeKind.Success)
+                } catch (e: Exception) {
+                    Notices.show(e.message ?: "Could not refresh the feed", NoticeKind.Error)
+                } finally {
+                    refreshing = false
+                }
+            }
+        },
+        onTogglePodcastSettings = { podcastSettingsOpen = !podcastSettingsOpen },
+        onUpdatePodcast = { updated -> scope.launch { dao.savePodcast(updated) } },
+        onRequestRemovePodcast = { onRequestRemovePodcast(podcast) },
+        onFilterChange = { episodeFilter = it },
+        onToggleSearch = {
+            episodeSearchOpen = !episodeSearchOpen
+            if (!episodeSearchOpen) episodeQuery = ""
+        },
+        onQueryChange = { episodeQuery = it },
+        onToggleSort = onToggleSort,
+        onToggleNotes = { id ->
+            expandedNotesEpisodes = if (id in expandedNotesSet) expandedNotesEpisodes - id else expandedNotesEpisodes + id
+        },
+        onToggleSegments = { id ->
+            expandedSegmentEpisodes = if (id in expandedSegmentSet) expandedSegmentEpisodes - id else expandedSegmentEpisodes + id
+        },
+        onToggleStar = onToggleStar,
+        onSeekTimestamp = { ep, ms -> onSeekTimestamp(ep, podcast, ms) },
+        onKeepSegment = onKeepSegment,
+        onScanAgain = onScanAgain,
+        onOpenTranscript = onOpenTranscript,
+        onPlayEpisode = { ep -> onPlayEpisode(ep, podcast) },
+        onPlayNext = { ep -> onPlayNext(ep, podcast) },
+        onDownloadEpisode = onDownloadEpisode,
+        onCancelEpisode = onCancelEpisode,
+        onAddToQueue = { ep -> onAddToQueue(ep, podcast) },
+        onDeleteDownload = onDeleteDownload,
+        onToggleFinished = onToggleFinished,
+        onArchiveEpisode = onArchiveEpisode,
+        onArchivePlayedEpisodes = { onArchivePlayedEpisodes(podcast.id, episodes) },
+        onRestoreEpisode = onRestoreEpisode,
+        onRequestDeleteEpisode = onRequestDeleteEpisode
+    )
+}
+
+private suspend fun enqueueEpisode(context: android.content.Context, dao: LibraryDao, episode: Episode, announce: Boolean = false) {
     dao.deleteSegments(episode.id)
     dao.saveEpisode(episode.copy(status = "QUEUED", error = null))
-    val request = OneTimeWorkRequestBuilder<EpisodeWorker>().setInputData(workDataOf("episodeId" to episode.id)).build()
+    val request = OneTimeWorkRequestBuilder<EpisodeWorker>()
+        .setInputData(workDataOf("episodeId" to episode.id, EpisodeWorker.ANNOUNCE to announce))
+        .build()
     WorkManager.getInstance(context).enqueueUniqueWork("episode-${episode.id}", ExistingWorkPolicy.KEEP, request)
 }
 

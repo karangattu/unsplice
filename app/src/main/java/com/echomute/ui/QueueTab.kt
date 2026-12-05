@@ -1,5 +1,6 @@
 package com.echomute
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,9 +39,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -125,7 +127,9 @@ internal fun QueueTab(
                             ?: podcastsById.values.firstOrNull { it.title == artist }
                         val show = (podcast?.title ?: artist).ifBlank { title }
                         val published = (episode?.publishedAt ?: item.toQueueItem().publishedAt)?.let(::formatPublished)
-                        var swipeDistance by remember { mutableFloatStateOf(0f) }
+                        // The card leans toward a swipe and springs back when the finger lifts.
+                        val swipe = remember(id) { Animatable(0f) }
+                        val scope = rememberCoroutineScope()
                         val finishItem by rememberUpdatedState { onFinishItem(id) }
                         val cardBrush = if (isCurrent) {
                             Brush.horizontalGradient(
@@ -137,17 +141,21 @@ internal fun QueueTab(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .offset { IntOffset((swipeDistance.coerceIn(-120f, 0f) * 0.35f).roundToInt(), 0) }
+                                .offset { IntOffset((swipe.value.coerceIn(-120f, 0f) * 0.35f).roundToInt(), 0) }
                                 .testTag("queue-$title")
                                 .pointerInput(id) {
+                                    var travelled = 0f
                                     detectHorizontalDragGestures(
-                                        onDragStart = { swipeDistance = 0f },
-                                        onDragCancel = { swipeDistance = 0f },
+                                        onDragStart = { travelled = 0f },
+                                        onDragCancel = { scope.launch { swipe.animateTo(0f, UnspliceMotion.pop()) } },
                                         onDragEnd = {
-                                            if (swipeDistance < -160f) finishItem()
-                                            swipeDistance = 0f
+                                            if (travelled < -160f) finishItem()
+                                            scope.launch { swipe.animateTo(0f, UnspliceMotion.pop()) }
                                         },
-                                        onHorizontalDrag = { _, amount -> swipeDistance += amount }
+                                        onHorizontalDrag = { _, amount ->
+                                            travelled += amount
+                                            scope.launch { swipe.snapTo(travelled) }
+                                        }
                                     )
                                 },
                             color = when {

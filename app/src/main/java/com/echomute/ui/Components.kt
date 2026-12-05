@@ -4,10 +4,19 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.LruCache
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -28,12 +37,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -99,6 +111,17 @@ internal fun formatTime(ms: Long): String {
     val min = totalSec / 60
     val sec = totalSec % 60
     return if (min >= 60) "%d:%02d:%02d".format(min / 60, min % 60, sec) else "%02d:%02d".format(min, sec)
+}
+
+/**
+ * Returns [value], or the last non-null value once it is cleared. Lets a composable keep its
+ * content while it animates out, instead of blanking the moment its data goes away.
+ */
+@Composable
+internal fun <T> retainLast(value: T?): T? {
+    val holder = remember { object { var last: T? = null } }
+    if (value != null) holder.last = value
+    return holder.last
 }
 
 @Composable
@@ -172,8 +195,14 @@ internal fun UnspliceProgressBar(
     val barModifier = modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50))
     if (fraction != null) {
         val clamped = fraction.coerceIn(0f, 1f)
+        // Progress arrives in jumps; gliding to each new value reads as movement rather than ticking.
+        val gliding by animateFloatAsState(
+            targetValue = clamped,
+            animationSpec = tween(UnspliceMotion.Standard, easing = LinearEasing),
+            label = "progress"
+        )
         LinearProgressIndicator(
-            progress = { clamped },
+            progress = { gliding },
             modifier = barModifier,
             color = color,
             trackColor = trackColor
@@ -199,29 +228,46 @@ internal fun PlaybackProgress(
     if (duration <= 0) return
     var scrubPosition by remember(duration) { mutableStateOf<Long?>(null) }
     val shownPosition = scrubPosition ?: position
-    val fraction = (shownPosition.toFloat() / duration).coerceIn(0f, 1f)
+    // The player reports position four times a second. Gliding to each report keeps the bar and
+    // thumb moving smoothly while playing, and shows a seek travelling to its target.
+    val glideMillis by animateFloatAsState(
+        targetValue = shownPosition.toFloat(),
+        animationSpec = if (scrubPosition != null) snap() else tween(UnspliceMotion.Standard, easing = LinearEasing),
+        label = "playbackPosition"
+    )
+    val glidePosition = glideMillis.toLong()
+    val fraction = (glidePosition.toFloat() / duration).coerceIn(0f, 1f)
     val activeChapter = remember(chapters, shownPosition, duration) { currentChapter(chapters, shownPosition, duration) }
     Column {
         if (activeChapter != null && activeChapter.title.isNotBlank()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(bottom = 2.dp)
-            ) {
-                Box(
-                    Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(UnspliceMint)
-                )
-                Text(
-                    activeChapter.title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = UnspliceMint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("current-chapter-title")
-                )
+            AnimatedContent(
+                targetState = activeChapter.title,
+                transitionSpec = {
+                    (fadeIn(tween(UnspliceMotion.Standard)) + slideInVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle)) { it / 2 })
+                        .togetherWith(fadeOut(tween(UnspliceMotion.Quick)))
+                },
+                label = "chapterTitle"
+            ) { chapterTitle ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(bottom = 2.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(UnspliceMint)
+                    )
+                    Text(
+                        chapterTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = UnspliceMint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("current-chapter-title")
+                    )
+                }
             }
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -245,7 +291,7 @@ internal fun PlaybackProgress(
                 }
             }
             Slider(
-                value = shownPosition.toFloat().coerceIn(0f, duration.toFloat()),
+                value = glidePosition.toFloat().coerceIn(0f, duration.toFloat()),
                 onValueChange = { scrubPosition = it.toLong() },
                 onValueChangeFinished = {
                     scrubPosition?.let(onSeek)
@@ -266,7 +312,7 @@ internal fun PlaybackProgress(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                formatTime(shownPosition),
+                formatTime(glidePosition),
                 style = MaterialTheme.typography.labelSmall.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -282,7 +328,13 @@ internal fun PlaybackProgress(
 @Composable
 internal fun MiniPlaybackProgress(position: Long, duration: Long, segments: List<AdSegment>, autoSkip: Boolean = true) {
     if (duration <= 0) return
-    val fraction = (position.toFloat() / duration).coerceIn(0f, 1f)
+    val glideMillis by animateFloatAsState(
+        targetValue = position.toFloat(),
+        animationSpec = tween(UnspliceMotion.Standard, easing = LinearEasing),
+        label = "miniPosition"
+    )
+    val glidingPosition = glideMillis.toLong()
+    val fraction = (glidingPosition.toFloat() / duration).coerceIn(0f, 1f)
     Canvas(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).clearAndSetSemantics { }) {
         val y = size.height / 2
         drawLine(UnspliceTrack, Offset(0f, y), Offset(size.width, y), size.height, StrokeCap.Round)
@@ -326,6 +378,7 @@ internal fun PlayingEqualizer(playing: Boolean, modifier: Modifier = Modifier) {
             }
         }
     }
+    val barColor by animateColorAsState(if (playing) UnspliceMint else UnspliceSlate, tween(UnspliceMotion.Quick), label = "equalizerColor")
     Row(
         modifier = modifier.height(18.dp),
         verticalAlignment = Alignment.Bottom,
@@ -337,7 +390,7 @@ internal fun PlayingEqualizer(playing: Boolean, modifier: Modifier = Modifier) {
                     .width(3.dp)
                     .height(14.dp * bar.value.coerceIn(0f, 1f))
                     .clip(RoundedCornerShape(50))
-                    .background(if (playing) UnspliceMint else UnspliceSlate)
+                    .background(barColor)
                     .testTag("equalizer-bar-$index")
             )
         }
@@ -375,9 +428,12 @@ internal fun SettingValueRow(label: String, value: String, onClick: () -> Unit) 
 
 @Composable
 internal fun SeekButton(label: String, mirrored: Boolean, contentDescription: String, onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
     IconButton(
         onClick = onClick,
-        modifier = Modifier.size(56.dp).semantics { this.contentDescription = contentDescription }
+        interactionSource = interactions,
+        modifier = Modifier.size(56.dp).pressScale(interactions, pressedScale = 0.9f)
+            .semantics { this.contentDescription = contentDescription }
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -501,19 +557,44 @@ internal fun PodcastArtwork(title: String, url: String?, size: Dp = 44.dp, corne
             .border(1.dp, UnspliceHairline, shape),
         contentAlignment = Alignment.Center
     ) {
-        if (bitmap == null) {
-            Text(
-                title.take(2).uppercase(),
-                style = if (size >= 80.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = UnspliceIvory
-            )
-        } else {
-            Image(
-                bitmap!!.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().clip(shape).testTag("podcast-artwork-image")
+        // Covers fade in over the initials, so a loading list never blinks as images arrive.
+        Crossfade(targetState = bitmap, animationSpec = tween(UnspliceMotion.Slow), label = "artwork") { loaded ->
+            if (loaded == null) {
+                Text(
+                    title.take(2).uppercase(),
+                    style = if (size >= 80.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = UnspliceIvory
+                )
+            } else {
+                Image(
+                    loaded.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(shape).testTag("podcast-artwork-image")
+                )
+            }
+        }
+    }
+}
+
+/** Star toggle that pops when tapped and swaps its icon with a scale and fade. */
+@Composable
+internal fun StarToggleButton(
+    starred: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    starredLabel: String = "Unstar episode",
+    unstarredLabel: String = "Star episode"
+) {
+    val interactions = remember { MutableInteractionSource() }
+    IconButton(onClick = onToggle, interactionSource = interactions, modifier = modifier.pressScale(interactions)) {
+        AnimatedIcon(starred) { isStarred ->
+            Icon(
+                if (isStarred) Icons.Filled.Star else Icons.Filled.StarBorder,
+                contentDescription = if (isStarred) starredLabel else unstarredLabel,
+                tint = if (isStarred) UnspliceAmber else UnspliceMuted,
+                modifier = Modifier.size(19.dp)
             )
         }
     }
@@ -565,55 +646,57 @@ internal fun EmptyStateCard(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = UnspliceSurface,
-        border = BorderStroke(1.dp, UnspliceHairline)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 30.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+    EnterOnce(modifier) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = UnspliceSurface,
+            border = BorderStroke(1.dp, UnspliceHairline)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(UnspliceMint.copy(alpha = 0.28f), UnspliceAmber.copy(alpha = 0.10f), Color.Transparent)
-                        ),
-                        CircleShape
-                    ),
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .background(UnspliceMintContainer, CircleShape)
-                        .border(1.dp, UnspliceMint.copy(alpha = 0.25f), CircleShape),
+                        .size(64.dp)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(UnspliceMint.copy(alpha = 0.28f), UnspliceAmber.copy(alpha = 0.10f), Color.Transparent)
+                            ),
+                            CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, contentDescription = null, tint = UnspliceMint, modifier = Modifier.size(24.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(UnspliceMintContainer, CircleShape)
+                            .border(1.dp, UnspliceMint.copy(alpha = 0.25f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(icon, contentDescription = null, tint = UnspliceMint, modifier = Modifier.size(24.dp))
+                    }
                 }
-            }
-            Spacer(Modifier.height(16.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(18.dp))
-                Button(
-                    onClick = onAction,
-                    shape = RoundedCornerShape(24.dp),
-                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 11.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = UnspliceMint, contentColor = UnspliceOnMint)
-                ) {
-                    Text(actionLabel, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Spacer(Modifier.height(16.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                if (actionLabel != null && onAction != null) {
+                    Spacer(Modifier.height(18.dp))
+                    Button(
+                        onClick = onAction,
+                        shape = RoundedCornerShape(24.dp),
+                        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 11.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = UnspliceMint, contentColor = UnspliceOnMint)
+                    ) {
+                        Text(actionLabel, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }

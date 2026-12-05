@@ -118,7 +118,9 @@ object DefaultSubscription {
                 AppLog.w(TAG, "Could not refresh feed ${podcast.title}", e)
             }
         }
-        if (failures > 0) UserMessages.show("$failures feed${if (failures == 1) "" else "s"} could not be refreshed")
+        if (failures > 0) {
+            Notices.show("$failures feed${if (failures == 1) "" else "s"} could not be refreshed", NoticeKind.Error)
+        }
     }
 
     suspend fun ensureDefaultSubscribed(

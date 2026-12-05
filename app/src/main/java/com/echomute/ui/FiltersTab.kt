@@ -1,6 +1,8 @@
 package com.echomute
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,20 +26,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -47,7 +44,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FiltersTab(
     smartFilter: String,
@@ -116,21 +115,28 @@ internal fun FiltersTab(
             ) {
                 items(episodes, key = { it.id }) { ep ->
                     val pod = podcastsById[ep.podcastId]
-                    var dragAccumulated by remember(ep.id) { mutableFloatStateOf(0f) }
-                    val swipeOffset = dragAccumulated.coerceIn(-120f, 0f)
+                    // The card leans toward a swipe and springs back when the finger lifts.
+                    val swipe = remember(ep.id) { Animatable(0f) }
+                    val scope = rememberCoroutineScope()
+                    val swipeOffset = swipe.value.coerceIn(-120f, 0f)
                     Surface(
                         modifier = Modifier
+                            .animateItem()
                             .fillMaxWidth()
                             .offset { IntOffset((swipeOffset * 0.35f).roundToInt(), 0) }
                             .pointerInput(ep.id, ep.finished) {
+                                var travelled = 0f
                                 detectHorizontalDragGestures(
-                                    onDragStart = { dragAccumulated = 0f },
-                                    onDragCancel = { dragAccumulated = 0f },
+                                    onDragStart = { travelled = 0f },
+                                    onDragCancel = { scope.launch { swipe.animateTo(0f, UnspliceMotion.pop()) } },
                                     onDragEnd = {
-                                        if (dragAccumulated < -160f) onToggleFinished(ep)
-                                        dragAccumulated = 0f
+                                        if (travelled < -160f) onToggleFinished(ep)
+                                        scope.launch { swipe.animateTo(0f, UnspliceMotion.pop()) }
                                     },
-                                    onHorizontalDrag = { _, dragAmount -> dragAccumulated += dragAmount }
+                                    onHorizontalDrag = { _, dragAmount ->
+                                        travelled += dragAmount
+                                        scope.launch { swipe.snapTo(travelled) }
+                                    }
                                 )
                             },
                         shape = RoundedCornerShape(18.dp),
@@ -171,13 +177,7 @@ internal fun FiltersTab(
                                         )
                                     }
                                 }
-                                IconButton(onClick = { onToggleStar(ep) }) {
-                                    Icon(
-                                        if (ep.starred) Icons.Filled.Star else Icons.Filled.StarBorder,
-                                        contentDescription = "Star episode",
-                                        tint = if (ep.starred) UnspliceAmber else UnspliceMuted
-                                    )
-                                }
+                                StarToggleButton(starred = ep.starred, onToggle = { onToggleStar(ep) })
                                 Spacer(Modifier.width(2.dp))
                                 FilledIconButton(
                                     onClick = { if (pod != null) onPlayEpisode(ep, pod) },

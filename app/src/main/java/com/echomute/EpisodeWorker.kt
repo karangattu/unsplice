@@ -65,19 +65,35 @@ class EpisodeWorker(context: Context, parameters: WorkerParameters) : CoroutineW
                 try { processEpisode(applicationContext, dao, episodeId) }
                 finally { observer.cancelAndJoin() }
             }
+            if (inputData.getBoolean(ANNOUNCE, false)) announceResult(dao, episodeId)
             Result.success()
         } catch (e: CancellationException) {
             throw e
         } catch (e: java.io.IOException) {
             AppLog.w("EpisodeWorker", "Download failed for $episodeId (attempt $runAttemptCount)", e)
             if (runAttemptCount < 3) Result.retry() else {
-                UserMessages.show("Could not download the episode. Check your connection and retry.")
+                Notices.show("Could not download the episode. Check your connection and retry.", NoticeKind.Error)
                 Result.failure()
             }
         } catch (e: Exception) {
             AppLog.e("EpisodeWorker", "Preparing $episodeId failed", e)
-            UserMessages.show("Could not prepare the episode: ${e.message ?: "unknown error"}")
+            Notices.show("Could not prepare the episode: ${e.message ?: "unknown error"}", NoticeKind.Error)
             Result.failure()
         }
+    }
+
+    /** Tells the user what the scan found, for downloads they asked about (see [ANNOUNCE]). */
+    private suspend fun announceResult(dao: LibraryDao, episodeId: String) {
+        val title = dao.episode(episodeId)?.title?.takeIf { it.isNotBlank() } ?: "Episode"
+        val breaks = dao.segments(episodeId).size
+        Notices.show(
+            if (breaks == 0) "No ads found in $title" else "$title: $breaks ad break${if (breaks == 1) "" else "s"} found",
+            if (breaks == 0) NoticeKind.Info else NoticeKind.Success
+        )
+    }
+
+    companion object {
+        /** Work input flag: report the scan result to the user once the download finishes. */
+        const val ANNOUNCE = "announce"
     }
 }

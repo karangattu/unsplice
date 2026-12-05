@@ -1,7 +1,10 @@
 package com.echomute
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.RssFeed
@@ -41,11 +43,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DiscoverTab(
     searchQuery: String,
@@ -61,6 +65,7 @@ internal fun DiscoverTab(
     onOpenSubscribed: (Podcast) -> Unit
 ) {
     var showFeedForm by rememberSaveable { mutableStateOf(false) }
+    val chevronTurn by animateFloatAsState(if (showFeedForm) 180f else 0f, tween(UnspliceMotion.Standard), label = "feedFormChevron")
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)) {
             Text("Discover", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -106,9 +111,11 @@ internal fun DiscoverTab(
                 Text("Add via RSS feed", color = UnspliceIvory, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.width(2.dp))
                 Icon(
-                    if (showFeedForm) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    Icons.Filled.ExpandMore,
                     contentDescription = null,
-                    tint = UnspliceSlate
+                    tint = UnspliceSlate,
+                    // The chevron turns over as the form opens and closes.
+                    modifier = Modifier.graphicsLayer { rotationZ = chevronTurn }
                 )
             }
         }
@@ -183,7 +190,7 @@ internal fun DiscoverTab(
                         shape = RoundedCornerShape(18.dp),
                         color = UnspliceSurface,
                         border = BorderStroke(1.dp, UnspliceHairline),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.animateItem().fillMaxWidth()
                     ) {
                         Row(
                             Modifier.fillMaxWidth().padding(12.dp),

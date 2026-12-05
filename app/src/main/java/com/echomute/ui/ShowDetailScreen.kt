@@ -1,7 +1,12 @@
 package com.echomute
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -42,8 +47,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Subtitles
@@ -68,15 +71,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -85,7 +89,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ShowDetailScreen(
     podcast: Podcast,
@@ -400,6 +406,7 @@ internal fun ShowDetailScreen(
                         File(filesDir, "episodes/${episode.id}/transcript.tsv").isFile
                     }
                     EpisodeCard(
+                        modifier = Modifier.animateItem(),
                         episode = episode,
                         autoSkip = podcast.autoSkip,
                         epSegments = segmentsByEpisode[episode.id].orEmpty(),
@@ -433,6 +440,7 @@ internal fun ShowDetailScreen(
 
 @Composable
 private fun EpisodeCard(
+    modifier: Modifier = Modifier,
     episode: Episode,
     autoSkip: Boolean,
     epSegments: List<AdSegment>,
@@ -459,37 +467,44 @@ private fun EpisodeCard(
     onRequestDelete: () -> Unit
 ) {
     var menuOpen by remember(episode.id) { mutableStateOf(false) }
-    var dragAccumulated by remember(episode.id) { mutableFloatStateOf(0f) }
-    val swipeOffset = dragAccumulated.coerceIn(-120f, 120f)
+    // The card leans toward a swipe and springs back when the finger lifts.
+    val swipe = remember(episode.id) { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val swipeOffset = swipe.value.coerceIn(-120f, 120f)
     val downloaded = remember(episode.id, episode.localPath, episode.status) {
         episode.localPath != null && File(episode.localPath).isFile
     }
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .testTag("episode-card-${episode.id}")
             .offset { IntOffset((swipeOffset * 0.35f).roundToInt(), 0) }
             .pointerInput(episode.id, episode.finished, episode.archived) {
+                var travelled = 0f
                 detectHorizontalDragGestures(
-                    onDragStart = { dragAccumulated = 0f },
-                    onDragCancel = { dragAccumulated = 0f },
+                    onDragStart = { travelled = 0f },
+                    onDragCancel = { scope.launch { swipe.animateTo(0f, UnspliceMotion.pop()) } },
                     onDragEnd = {
-                        if (dragAccumulated > 160f) {
+                        if (travelled > 160f) {
                             onAddToQueue()
-                        } else if (dragAccumulated < -160f) {
+                        } else if (travelled < -160f) {
                             if (episode.archived) onRestore() else onArchive()
                         }
-                        dragAccumulated = 0f
+                        scope.launch { swipe.animateTo(0f, UnspliceMotion.pop()) }
                     },
-                    onHorizontalDrag = { _, dragAmount -> dragAccumulated += dragAmount }
+                    onHorizontalDrag = { _, dragAmount ->
+                        travelled += dragAmount
+                        scope.launch { swipe.snapTo(travelled) }
+                    }
                 )
             },
         shape = RoundedCornerShape(18.dp),
         color = UnspliceSurface,
         border = BorderStroke(1.dp, UnspliceHairline)
     ) {
-        Column(Modifier.padding(14.dp)) {
+        // Notes, ad breaks and progress come and go; the card grows and shrinks to fit them smoothly.
+        Column(Modifier.animateContentSize(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle)).padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val details = listOfNotNull(
                     episode.publishedAt?.let(::formatPublished),
@@ -514,17 +529,11 @@ private fun EpisodeCard(
                         )
                     }
                 }
-                IconButton(
-                    modifier = Modifier.size(30.dp).testTag("star-${episode.id}"),
-                    onClick = onToggleStar
-                ) {
-                    Icon(
-                        if (episode.starred) Icons.Filled.Star else Icons.Filled.StarBorder,
-                        contentDescription = if (episode.starred) "Unstar episode" else "Star episode",
-                        tint = if (episode.starred) UnspliceAmber else UnspliceMuted,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
+                StarToggleButton(
+                    starred = episode.starred,
+                    onToggle = onToggleStar,
+                    modifier = Modifier.size(30.dp).testTag("star-${episode.id}")
+                )
                 Box {
                     IconButton(
                         modifier = Modifier.size(30.dp).testTag("episode-menu-${episode.id}"),
@@ -694,11 +703,13 @@ private fun EpisodeCard(
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             Spacer(Modifier.width(4.dp))
+                            // The chevron turns over as the ad list opens and closes.
+                            val chevronTurn by animateFloatAsState(if (segmentsExpanded) 180f else 0f, tween(UnspliceMotion.Standard), label = "segmentsChevron")
                             Icon(
-                                if (segmentsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                Icons.Filled.ExpandMore,
                                 contentDescription = if (segmentsExpanded) "Hide ad segments" else "Show ad segments",
                                 tint = UnspliceAmber,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = chevronTurn }
                             )
                         }
                     }
