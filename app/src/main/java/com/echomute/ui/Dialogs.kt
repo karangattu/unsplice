@@ -252,6 +252,7 @@ internal fun SettingsDialog(
     autoDownloadLimit: Int,
     storageList: List<PodcastStorageUsage>,
     version: String?,
+    feedbackCounts: List<SourceActionCount> = emptyList(),
     update: AppRelease?,
     updateChecking: Boolean,
     updateStatus: String?,
@@ -305,6 +306,41 @@ internal fun SettingsDialog(
                     value = if (autoDownloadLimit == 0) "Off" else "$autoDownloadLimit episodes",
                     onClick = onAutoDownloadLimitChange
                 )
+            }
+            SettingsSectionCard(title = "Ad Detection") {
+                Text(
+                    "Local feedback tunes each detector's confidence. Keeping a segment or undoing a skip lowers it; flagging a missed ad raises it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UnspliceSlate
+                )
+                if (feedbackCounts.isEmpty()) {
+                    Text(
+                        "No feedback yet. Keep a bad segment or flag an ad to start.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = UnspliceMuted
+                    )
+                } else {
+                    feedbackCounts.groupBy { it.source }.forEach { (source, rows) ->
+                        HorizontalDivider(color = UnspliceHairline)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                formatAdSegmentLabel(source),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UnspliceIvory
+                            )
+                            Text(
+                                rows.joinToString(" \u2022 ") { "${it.count} ${it.action}" },
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = UnspliceSlate
+                            )
+                        }
+                    }
+                }
             }
             SettingsSectionCard(title = "Downloaded Storage") {
                 if (storageList.isEmpty()) {

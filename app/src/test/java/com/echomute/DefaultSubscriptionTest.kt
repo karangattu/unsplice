@@ -18,6 +18,8 @@ class DefaultSubscriptionTest {
         }
         override suspend fun saveEpisode(episode: Episode) { episodes[episode.id] = episode }
         override suspend fun saveSegments(segments: List<AdSegment>) {}
+        override suspend fun saveFeedback(feedback: SegmentFeedback) {}
+        override suspend fun feedbackCounts(): List<SourceActionCount> = emptyList()
         override fun observePodcasts(): Flow<List<Podcast>> = flowOf(podcasts.values.toList())
         override suspend fun podcast(id: String): Podcast? = podcasts[id]
         override fun observeEpisodes(id: String): Flow<List<Episode>> = flowOf(episodes.values.filter { it.podcastId == id })

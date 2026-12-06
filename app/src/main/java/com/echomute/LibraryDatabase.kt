@@ -63,6 +63,24 @@ data class AdSegment(
     @ColumnInfo(defaultValue = "0.6") val confidence: Float = 0.6f
 )
 
+/**
+ * What the listener decided about a detected segment, kept forever for local calibration:
+ * "kept" and "undone" say the detector was too eager, "flagged" says it missed an ad.
+ */
+@Entity(tableName = "segment_feedback")
+data class SegmentFeedback(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val episodeId: String,
+    val source: String,
+    val startMs: Long,
+    val endMs: Long,
+    val action: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+/** One row of the per-source feedback tally used to calibrate confidence. */
+data class SourceActionCount(val source: String, val action: String, val count: Int)
+
 @Dao
 interface LibraryDao {
     @Upsert suspend fun savePodcast(podcast: Podcast)
@@ -75,6 +93,8 @@ interface LibraryDao {
         saveEpisode(episode.copy(archived = existing.archived))
     }
     @Insert suspend fun saveSegments(segments: List<AdSegment>)
+    @Insert suspend fun saveFeedback(feedback: SegmentFeedback)
+    @Query("SELECT source, action, COUNT(*) AS count FROM segment_feedback GROUP BY source, action") suspend fun feedbackCounts(): List<SourceActionCount>
 
     @Transaction
     suspend fun saveNewSegments(episodeId: String, candidates: List<AdSegment>) {
@@ -131,7 +151,7 @@ interface LibraryDao {
     @Query("DELETE FROM episodes WHERE id = :id") suspend fun deleteEpisode(id: String)
 }
 
-@Database(entities = [Podcast::class, Episode::class, AdSegment::class], version = 9, exportSchema = false)
+@Database(entities = [Podcast::class, Episode::class, AdSegment::class, SegmentFeedback::class], version = 10, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -195,9 +215,23 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE episodes ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
             }
         }
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `segment_feedback` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `episodeId` TEXT NOT NULL,
+                        `source` TEXT NOT NULL,
+                        `startMs` INTEGER NOT NULL,
+                        `endMs` INTEGER NOT NULL,
+                        `action` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL)"""
+                )
+            }
+        }
         @Volatile private var instance: LibraryDatabase? = null
         fun get(context: Context): LibraryDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "unsplice.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { instance = it }
+            instance ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "unsplice.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { instance = it }
         }
     }
 }

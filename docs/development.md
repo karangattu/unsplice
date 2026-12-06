@@ -24,6 +24,12 @@ Each detected segment records its `source` and a `confidence` from 0 to 1. Segme
 
 While detection runs, the episode shows "Finding ads…". "Scan again" clears detected segments and runs detection on the existing download. A segment that qualifies for automatic skipping can replace an overlapping manual suggestion.
 
+### Local feedback and benchmarking
+
+The listener's decisions are saved in the `segment_feedback` table. Keeping a detected segment or undoing an automatic skip counts against that source; flagging a missed ad from a transcript counts for it. When new segments are saved, their confidence is nudged by `feedbackAdjustments` (`FeedbackCalibration.kt`): at most 0.12 in either direction, so several consistent decisions are needed to move a source and the detector's own score still dominates. The Settings sheet shows the current tally per source.
+
+For offline comparison of detector changes, `adDetectionMetrics(detected, expected, minIoU)` (`DetectionMetrics.kt`) computes precision, recall and F1 between detected and hand-labeled millisecond ranges. Run it against a labeled episode before and after a detector change to check that a tweak helps rather than just moving errors around.
+
 ### What stops this working on every feed
 
 Nothing in RSS says where the ads are, so coverage depends on the host:

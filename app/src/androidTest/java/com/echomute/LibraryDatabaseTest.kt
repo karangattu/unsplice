@@ -119,6 +119,31 @@ class LibraryDatabaseTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test fun migratesVersionNineDatabaseAddingSegmentFeedback() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "migration-9-10.db"
+        context.deleteDatabase(name)
+        try {
+            SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name), null).use { db ->
+                db.execSQL("CREATE TABLE `podcasts` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `feedUrl` TEXT NOT NULL, `autoSkip` INTEGER NOT NULL, `artworkUrl` TEXT, `skipIntroSec` INTEGER NOT NULL DEFAULT 0, `skipOutroSec` INTEGER NOT NULL DEFAULT 0, `customSpeed` REAL, `trimSilence` INTEGER, `voiceBoost` INTEGER, `autoDownload` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE TABLE `episodes` (`id` TEXT NOT NULL, `podcastId` TEXT NOT NULL, `title` TEXT NOT NULL, `audioUrl` TEXT NOT NULL, `localPath` TEXT, `fingerprintPath` TEXT, `status` TEXT NOT NULL, `error` TEXT, `chaptersUrl` TEXT, `publishedAt` INTEGER, `positionMs` INTEGER NOT NULL DEFAULT 0, `finished` INTEGER NOT NULL DEFAULT 0, `durationMs` INTEGER, `description` TEXT, `starred` INTEGER NOT NULL DEFAULT 0, `transcriptUrl` TEXT, `transcriptType` TEXT, `rssDurationMs` INTEGER, `pscChaptersJson` TEXT, `archived` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`), FOREIGN KEY(`podcastId`) REFERENCES `podcasts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+                db.execSQL("CREATE INDEX `index_episodes_podcastId` ON `episodes` (`podcastId`)")
+                db.execSQL("CREATE TABLE `ad_segments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `episodeId` TEXT NOT NULL, `startMs` INTEGER NOT NULL, `endMs` INTEGER NOT NULL, `source` TEXT NOT NULL DEFAULT 'repeat', `confidence` REAL NOT NULL DEFAULT 0.6, FOREIGN KEY(`episodeId`) REFERENCES `episodes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+                db.execSQL("CREATE INDEX `index_ad_segments_episodeId` ON `ad_segments` (`episodeId`)")
+                db.version = 9
+            }
+            val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name)
+                .addMigrations(LibraryDatabase.MIGRATION_9_10).build()
+            try {
+                db.library().saveFeedback(SegmentFeedback(episodeId = "e", source = "repeat", startMs = 1, endMs = 2, action = "kept"))
+                db.library().saveFeedback(SegmentFeedback(episodeId = "e", source = "repeat", startMs = 3, endMs = 4, action = "flagged"))
+                val rows = db.library().feedbackCounts().associate { (it.source + "/" + it.action) to it.count }
+                assertEquals(1, rows["repeat/kept"])
+                assertEquals(1, rows["repeat/flagged"])
+            } finally { db.close() }
+        } finally { context.deleteDatabase(name) }
+    }
+
     @Test fun migratesVersionOneDatabaseKeepingSegments() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "migration-test.db"
@@ -134,7 +159,7 @@ class LibraryDatabaseTest {
             db.execSQL("INSERT INTO ad_segments (episodeId, startMs, endMs) VALUES ('e', 200000, 220000)")
             db.version = 1
         }
-        val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_1_2, LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9).build()
+        val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_1_2, LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10).build()
         try {
             val segment = db.library().segments("e").single()
             assertEquals("repeat", segment.source)

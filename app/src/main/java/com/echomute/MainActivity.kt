@@ -755,7 +755,11 @@ private fun UnspliceApp() {
                     putLong("undoneUntilMs", android.os.SystemClock.elapsedRealtime() + 2_000L)
                 }
             }
-            if (id != null) dao.segments(id).filter { it.startMs == start }.forEach { dao.deleteSegment(it.id) }
+            if (id != null) dao.segments(id).filter { it.startMs == start }.forEach {
+                // Undoing an auto-skip is evidence the detector was too eager for this source.
+                dao.saveFeedback(SegmentFeedback(episodeId = id, source = it.source, startMs = it.startMs, endMs = it.endMs, action = "undone"))
+                dao.deleteSegment(it.id)
+            }
             controller?.seekTo(start + 1)
             Notices.show("Skip undone", NoticeKind.Info)
         }
@@ -775,6 +779,7 @@ private fun UnspliceApp() {
 
     fun keepSegment(segment: AdSegment) {
         scope.launch {
+            dao.saveFeedback(SegmentFeedback(episodeId = segment.episodeId, source = segment.source, startMs = segment.startMs, endMs = segment.endMs, action = "kept"))
             dao.deleteSegment(segment.id)
             Notices.show("Ad break kept. It will play from now on.", NoticeKind.Success)
         }
@@ -802,6 +807,7 @@ private fun UnspliceApp() {
                             )
                         )
                     )
+                    dao.saveFeedback(SegmentFeedback(episodeId = epId, source = "transcript", startMs = line.startMs, endMs = line.endMs, action = "flagged"))
                     Notices.show("Marked ${formatTime(line.startMs)} as ad segment", NoticeKind.Success)
                 }
             },
@@ -815,6 +821,8 @@ private fun UnspliceApp() {
     }
 
     if (showSettingsDialog) {
+        var feedbackCounts by remember(showSettingsDialog) { mutableStateOf(emptyList<SourceActionCount>()) }
+        LaunchedEffect(showSettingsDialog) { feedbackCounts = dao.feedbackCounts() }
         val storageList = remember(showSettingsDialog, podcasts, allEpisodes) {
             calculatePodcastStorage(context.filesDir, podcasts, allEpisodes)
         }
@@ -825,6 +833,7 @@ private fun UnspliceApp() {
             autoArchivePlayed = autoArchivePlayed,
             autoDownloadLimit = autoDownloadLimit,
             storageList = storageList,
+            feedbackCounts = feedbackCounts,
             version = appVersion,
             update = update,
             updateChecking = updateChecking,

@@ -409,7 +409,7 @@ suspend fun processEpisode(
                 addAll(spliceSegments.asAdSegments(episode.id, "splice"))
                 addAll(acousticBreaks.asAdSegments(episode.id, "acoustic"))
             }
-            if (candidates.isNotEmpty()) dao.saveNewSegments(episode.id, candidates)
+            if (candidates.isNotEmpty()) dao.saveNewSegmentsCalibrated(episode.id, candidates)
             dao.saveProcessedEpisode(episode.copy(status = "READY", fingerprintPath = fingerprintPath))
         } catch (e: Exception) {
             AppLog.w("EpisodeProcessor", "Ad analysis failed for ${episode.id}", e)
@@ -451,7 +451,7 @@ private suspend fun saveNewSegments(dao: LibraryDao, episodeId: String, segments
 internal suspend fun saveNewSegmentsScored(
     dao: LibraryDao, episodeId: String, scored: List<Pair<Segment, Float>>, source: String
 ) {
-    if (scored.isNotEmpty()) dao.saveNewSegments(episodeId, scored.asAdSegments(episodeId, source))
+    if (scored.isNotEmpty()) dao.saveNewSegmentsCalibrated(episodeId, scored.asAdSegments(episodeId, source))
 }
 
 private fun List<Pair<Segment, Float>>.asAdSegments(episodeId: String, source: String): List<AdSegment> =
@@ -488,25 +488,34 @@ internal fun writePackedFingerprints(file: File, packed: LongArray) {
 }
 
 internal fun readPackedFingerprints(file: File): LongArray {
-    val bytes = file.readBytes()
-    val count = bytes.size / 12
+    // Streamed in fixed-size records: a long episode's fingerprint file must not be held twice in memory.
+    val count = (file.length() / RECORD_BYTES).toInt()
     val result = LongArray(count)
-    var off = 0
-    for (i in 0 until count) {
-        val h = ((bytes[off].toInt() and 0xFF) shl 24) or
-            ((bytes[off + 1].toInt() and 0xFF) shl 16) or
-            ((bytes[off + 2].toInt() and 0xFF) shl 8) or
-            (bytes[off + 3].toInt() and 0xFF)
-        val t = ((bytes[off + 4].toLong() and 0xFF) shl 56) or
-            ((bytes[off + 5].toLong() and 0xFF) shl 48) or
-            ((bytes[off + 6].toLong() and 0xFF) shl 40) or
-            ((bytes[off + 7].toLong() and 0xFF) shl 32) or
-            ((bytes[off + 8].toLong() and 0xFF) shl 24) or
-            ((bytes[off + 9].toLong() and 0xFF) shl 16) or
-            ((bytes[off + 10].toLong() and 0xFF) shl 8) or
-            (bytes[off + 11].toLong() and 0xFF)
-        result[i] = (h.toLong() shl 32) or (t and 0xffffffffL)
-        off += 12
+    file.inputStream().buffered(65536).use { input ->
+        val record = ByteArray(RECORD_BYTES)
+        for (i in 0 until count) {
+            var read = 0
+            while (read < RECORD_BYTES) {
+                val n = input.read(record, read, RECORD_BYTES - read)
+                if (n < 0) return result
+                read += n
+            }
+            val h = ((record[0].toInt() and 0xFF) shl 24) or
+                ((record[1].toInt() and 0xFF) shl 16) or
+                ((record[2].toInt() and 0xFF) shl 8) or
+                (record[3].toInt() and 0xFF)
+            val t = ((record[4].toLong() and 0xFF) shl 56) or
+                ((record[5].toLong() and 0xFF) shl 48) or
+                ((record[6].toLong() and 0xFF) shl 40) or
+                ((record[7].toLong() and 0xFF) shl 32) or
+                ((record[8].toLong() and 0xFF) shl 24) or
+                ((record[9].toLong() and 0xFF) shl 16) or
+                ((record[10].toLong() and 0xFF) shl 8) or
+                (record[11].toLong() and 0xFF)
+            result[i] = (h.toLong() shl 32) or (t and 0xffffffffL)
+        }
     }
     return result
 }
+
+private const val RECORD_BYTES = 12
