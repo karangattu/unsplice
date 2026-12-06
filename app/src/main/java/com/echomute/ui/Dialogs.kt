@@ -184,7 +184,7 @@ internal fun ListeningStatsDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF103E32), Color(0xFF122742))))
+                    .background(Brush.linearGradient(listOf(UnspliceMintContainer, UnspliceSurfaceBright)))
                     .border(1.dp, UnspliceMint.copy(alpha = 0.35f), cardShape)
             ) {
                 Column(Modifier.padding(18.dp)) {

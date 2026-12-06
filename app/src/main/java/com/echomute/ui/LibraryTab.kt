@@ -60,7 +60,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -265,7 +264,7 @@ internal fun LibraryTab(
                                                             .align(Alignment.TopEnd)
                                                             .padding(6.dp)
                                                             .clip(CircleShape)
-                                                            .background(Color(0xD9070B14))
+                                                            .background(UnspliceMidnight.copy(alpha = 0.85f))
                                                             .border(1.dp, UnspliceMint.copy(alpha = 0.55f), CircleShape)
                                                             .padding(horizontal = 7.dp, vertical = 2.dp)
                                                     ) {

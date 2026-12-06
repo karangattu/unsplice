@@ -166,7 +166,7 @@ internal fun ShowDetailScreen(
                 onClick = onRefresh,
                 enabled = !refreshing,
                 shape = CircleShape,
-                color = Color(0x38070B14),
+                color = UnspliceMidnight.copy(alpha = 0.22f),
                 border = BorderStroke(1.dp, UnspliceHairline),
                 modifier = Modifier.size(40.dp)
             ) {
@@ -182,7 +182,7 @@ internal fun ShowDetailScreen(
             Surface(
                 onClick = onTogglePodcastSettings,
                 shape = CircleShape,
-                color = if (podcastSettingsOpen) UnspliceMintContainer else Color(0x38070B14),
+                color = if (podcastSettingsOpen) UnspliceMintContainer else UnspliceMidnight.copy(alpha = 0.22f),
                 border = BorderStroke(1.dp, if (podcastSettingsOpen) UnspliceMint.copy(alpha = 0.45f) else UnspliceHairline),
                 modifier = Modifier.size(40.dp).testTag("toggle-podcast-settings")
             ) {

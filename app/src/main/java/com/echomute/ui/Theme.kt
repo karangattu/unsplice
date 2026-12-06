@@ -12,35 +12,41 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+// Refined midnight palette: brand hues (navy / mint / amber) kept, values tuned so every
+// text pairing passes WCAG AA on every surface. Keep colors.xml in sync (widget + window).
 internal val UnspliceMidnight = Color(0xFF070B14)
 internal val UnspliceSurface = Color(0xFF0E1422)
-internal val UnspliceSurfaceElevated = Color(0xFF151D30)
-internal val UnspliceSurfaceBright = Color(0xFF1E2942)
-internal val UnspliceHairline = Color(0x14FFFFFF)
-internal val UnspliceMint = Color(0xFF42EB9F)
+internal val UnspliceSurfaceElevated = Color(0xFF172134)
+internal val UnspliceSurfaceBright = Color(0xFF212D47)
+internal val UnspliceHairline = Color(0x1CFFFFFF)
+internal val UnspliceMint = Color(0xFF3ED598)
 internal val UnspliceOnMint = Color(0xFF052114)
-internal val UnspliceMintContainer = Color(0xFF103428)
+internal val UnspliceMintContainer = Color(0xFF0E2E24)
 internal val UnspliceOnMintContainer = Color(0xFFBDF7DA)
-internal val UnspliceAmber = Color(0xFFF6B247)
+internal val UnspliceAmber = Color(0xFFF0A83E)
+internal val UnspliceOnAmber = Color(0xFF261904)
 internal val UnspliceAmberContainer = Color(0xFF2F230F)
 internal val UnspliceIvory = Color(0xFFF6F5F0)
-internal val UnspliceSlate = Color(0xFF98A6BE)
-internal val UnspliceMuted = Color(0xFF66758F)
-internal val UnspliceOutline = Color(0xFF222E47)
-internal val UnspliceTrack = Color(0xFF25324B)
+internal val UnspliceSecondary = Color(0xFFD6DEEC)
+internal val UnspliceSlate = Color(0xFF9DACC2)
+internal val UnspliceMuted = Color(0xFF8696B0)
+internal val UnspliceOutline = Color(0xFF26344E)
+internal val UnspliceOutlineVariant = Color(0xFF1A243A)
+internal val UnspliceTrack = Color(0xFF2C3A55)
 internal val UnspliceError = Color(0xFFFF6E76)
+internal val UnspliceOnError = Color(0xFF2B0707)
 
 private val UnspliceColorScheme = darkColorScheme(
     primary = UnspliceMint,
     onPrimary = UnspliceOnMint,
     primaryContainer = UnspliceMintContainer,
     onPrimaryContainer = UnspliceOnMintContainer,
-    secondary = Color(0xFFD6DEEC),
+    secondary = UnspliceSecondary,
     onSecondary = UnspliceMidnight,
     secondaryContainer = UnspliceSurfaceElevated,
     onSecondaryContainer = UnspliceIvory,
     tertiary = UnspliceAmber,
-    onTertiary = Color(0xFF261904),
+    onTertiary = UnspliceOnAmber,
     background = UnspliceMidnight,
     onBackground = UnspliceIvory,
     surface = UnspliceSurface,
@@ -48,9 +54,9 @@ private val UnspliceColorScheme = darkColorScheme(
     surfaceVariant = UnspliceSurfaceElevated,
     onSurfaceVariant = UnspliceSlate,
     outline = UnspliceOutline,
-    outlineVariant = Color(0xFF1A243A),
+    outlineVariant = UnspliceOutlineVariant,
     error = UnspliceError,
-    onError = Color(0xFF2B0707)
+    onError = UnspliceOnError
 )
 
 private val UnspliceTypography = Typography(

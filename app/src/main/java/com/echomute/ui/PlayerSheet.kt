@@ -494,7 +494,7 @@ internal fun NowPlayingSheet(
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                             colors = ButtonDefaults.filledTonalButtonColors(
                                                 containerColor = UnspliceAmber,
-                                                contentColor = Color(0xFF261904)
+                                                contentColor = UnspliceOnAmber
                                             )
                                         ) {
                                             Icon(Icons.Filled.FastForward, contentDescription = null, modifier = Modifier.size(16.dp))
