@@ -144,7 +144,8 @@ class ShowDetailScreenTest {
             compose.onNodeWithTag("episode-menu-played").performClick()
             compose.onNodeWithText("Delete episode").assertIsDisplayed().performClick()
             assertTrue(deleteRequested)
-            compose.onNodeWithTag("archive-played-episodes").performScrollTo().performClick()
+            compose.onNodeWithTag("show-more-actions").performClick()
+            compose.onNodeWithTag("archive-played-episodes").performClick()
             assertTrue(archivePlayedRequested)
         } finally { filesDir.deleteRecursively() }
     }

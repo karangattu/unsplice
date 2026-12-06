@@ -65,7 +65,7 @@ class QueueScreenTest {
                 compose.onNodeWithText("Add via RSS feed").performClick()
                 compose.onNodeWithText("Feed URL").performTextInput(server.url("/feed").toString())
                 compose.onNodeWithText("Subscribe").performClick()
-                compose.onNodeWithText("Library").performClick()
+                compose.onNodeWithText("Home").performClick()
                 compose.waitUntil(15000) { compose.onAllNodes(hasText(show)).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText(show).performClick()
                 compose.waitUntil(10000) { compose.onAllNodes(hasText(first)).fetchSemanticsNodes().isNotEmpty() }

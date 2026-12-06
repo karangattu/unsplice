@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import org.junit.Rule
 import org.junit.Test
 
@@ -34,7 +35,7 @@ class LibraryScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("v0.18.0").assertIsDisplayed()
+        compose.onNodeWithText("Home").assertIsDisplayed()
         compose.onNodeWithText("Tech Talk").assertIsDisplayed()
         compose.onNodeWithText("Auto-skip on").assertIsDisplayed()
         compose.onNodeWithText("3").assertIsDisplayed()
@@ -61,6 +62,7 @@ class LibraryScreenTest {
         }
         compose.onNodeWithText("No podcasts yet").assertIsDisplayed()
         compose.onNodeWithText("Browse Discover").assertIsDisplayed()
+        compose.onNodeWithTag("library-more-actions").performClick()
         compose.onNodeWithTag("open-settings").assertIsDisplayed()
     }
 }

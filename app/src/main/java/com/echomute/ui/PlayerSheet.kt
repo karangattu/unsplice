@@ -24,6 +24,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -360,385 +361,167 @@ internal fun NowPlayingSheet(
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        Modifier
-                            .width(36.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(UnspliceIvory.copy(alpha = 0.25f))
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = onCollapse) {
-                            Icon(
-                                Icons.Filled.ExpandMore,
-                                contentDescription = "Collapse player",
-                                tint = UnspliceIvory
-                            )
-                        }
-                        Column(
-                            Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                "NOW PLAYING",
-                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                                color = UnspliceIvory.copy(alpha = 0.65f),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(Modifier.size(48.dp))
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(252.dp)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(auraColor.copy(alpha = 0.55f), UnspliceMint.copy(alpha = 0.10f), Color.Transparent)
-                                ),
-                                CircleShape
-                            )
-                    ) {
-                        val sheetArtModifier = if (sharedTransitionScope != null) {
-                            with(sharedTransitionScope) {
-                                Modifier.sharedElement(
-                                    rememberSharedContentState(key = "player-artwork"),
-                                    animatedVisibilityScope = sheetVisibilityScope,
-                                    boundsTransform = { _, _ -> tween(UnspliceMotion.Slow, easing = UnspliceMotion.Settle) }
-                                )
-                            }
-                        } else {
-                            Modifier
-                        }
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val widePlayer = maxWidth >= 700.dp
+                    val artSize = if (widePlayer) 240.dp else minOf(228.dp, maxHeight * 0.30f)
+                    val artBoxSize = artSize + 24.dp
+
+                    @Composable
+                    fun TopBlock() {
                         Box(
-                            sheetArtModifier.graphicsLayer {
-                                scaleX = artScale
-                                scaleY = artScale
-                            }
-                        ) {
-                            PodcastArtwork(
-                                title = artistName.ifBlank { title },
-                                url = artworkUrl,
-                                size = 228.dp,
-                                cornerRadius = 22.dp
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = UnspliceIvory,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
+                            Modifier
+                                .width(36.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(UnspliceIvory.copy(alpha = 0.25f))
                         )
-                        if (artistName.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                artistName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = UnspliceMint,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = if (onOpenShow != null) Modifier.clickable(onClick = onOpenShow) else Modifier
-                            )
-                        }
-                    }
-                    // The ad tools open and close smoothly, so the controls below don't jump.
-                    AnimatedVisibility(
-                        visible = currentAd != null || showUndoSkip,
-                        enter = expandVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle)) + fadeIn(tween(UnspliceMotion.Quick)),
-                        exit = shrinkVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Leave)) + fadeOut(tween(UnspliceMotion.Quick))
-                    ) {
-                        Column {
-                            Spacer(Modifier.height(14.dp))
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (currentAd != null) UnspliceAmberContainer.copy(alpha = 0.9f) else UnspliceMintContainer.copy(alpha = 0.7f),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (currentAd != null) UnspliceAmber.copy(alpha = 0.35f) else UnspliceMint.copy(alpha = 0.35f)
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        if (currentAd != null) formatAdRemainingLabel(currentAd, position) else "Skipped ad segment",
-                                        style = MaterialTheme.typography.labelMedium.tabular(),
-                                        color = if (currentAd != null) UnspliceAmber else UnspliceMint,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (currentAd != null) {
-                                        FilledTonalButton(
-                                            onClick = { onSkipAd(currentAd) },
-                                            shape = RoundedCornerShape(50),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                            colors = ButtonDefaults.filledTonalButtonColors(
-                                                containerColor = UnspliceAmber,
-                                                contentColor = UnspliceOnAmber
-                                            )
-                                        ) {
-                                            Icon(Icons.Filled.FastForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Skip ad", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                                        }
-                                    }
-                                    if (showUndoSkip) {
-                                        OutlinedButton(
-                                            onClick = onUndoSkip,
-                                            shape = RoundedCornerShape(50),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                            border = BorderStroke(1.dp, UnspliceMint.copy(alpha = 0.5f))
-                                        ) {
-                                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, tint = UnspliceMint, modifier = Modifier.size(15.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Undo skip", color = UnspliceMint, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    PlaybackProgress(position, duration, segments, chapters, autoSkip, highlightSkip = showUndoSkip, onSeek = onSeek)
-                    Spacer(Modifier.height(14.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(30.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SeekButton(label = "15", mirrored = false, contentDescription = "Rewind 15 seconds") {
-                            onSeek((position - 15_000).coerceAtLeast(0))
-                        }
-                        val playInteractions = remember { MutableInteractionSource() }
-                        FilledIconButton(
-                            onClick = onTogglePlayPause,
-                            interactionSource = playInteractions,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = UnspliceMint,
-                                contentColor = UnspliceOnMint
-                            ),
-                            modifier = Modifier.size(72.dp).pressScale(playInteractions, pressedScale = 0.9f)
-                        ) {
-                            AnimatedIcon(playing) { isPlaying ->
-                                Icon(
-                                    if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = if (isPlaying) "Pause" else "Play",
-                                    modifier = Modifier.size(38.dp)
-                                )
-                            }
-                        }
-                        SeekButton(label = "30", mirrored = true, contentDescription = "Forward 30 seconds") {
-                            onSeek((position + 30_000).coerceAtMost(duration))
-                        }
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Surface(
-                        onClick = onShowAdBreaks,
-                        shape = RoundedCornerShape(16.dp),
-                        color = UnspliceSurface,
-                        border = BorderStroke(1.dp, UnspliceHairline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
                         Row(
-                            Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            Modifier.fillMaxWidth().padding(top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(UnspliceAmberContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Filled.FastForward, contentDescription = null, tint = UnspliceAmber, modifier = Modifier.size(18.dp))
+                            IconButton(onClick = onCollapse) {
+                                Icon(
+                                    Icons.Filled.ExpandMore,
+                                    contentDescription = "Collapse player",
+                                    tint = UnspliceIvory
+                                )
                             }
-                            Column(Modifier.weight(1f)) {
-                                Text("Ad breaks", style = MaterialTheme.typography.labelLarge, color = UnspliceIvory)
+                            Column(
+                                Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
                                 Text(
-                                    remember(segments, autoSkip) { formatAdSummary(segments, autoSkip) }
-                                        ?: "Review or scan for ads",
-                                    style = MaterialTheme.typography.bodySmall.tabular(),
-                                    color = UnspliceSlate
+                                    "NOW PLAYING",
+                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                                    color = UnspliceIvory.copy(alpha = 0.65f),
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = UnspliceMuted
+                            Spacer(Modifier.size(48.dp))
+                        }
+                    }
+
+                    @Composable
+                    fun ArtworkBlock() {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(artBoxSize)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(auraColor.copy(alpha = 0.55f), UnspliceMint.copy(alpha = 0.10f), Color.Transparent)
+                                    ),
+                                    CircleShape
+                                )
+                        ) {
+                            val sheetArtModifier = if (sharedTransitionScope != null) {
+                                with(sharedTransitionScope) {
+                                    Modifier.sharedElement(
+                                        rememberSharedContentState(key = "player-artwork"),
+                                        animatedVisibilityScope = sheetVisibilityScope,
+                                        boundsTransform = { _, _ -> tween(UnspliceMotion.Slow, easing = UnspliceMotion.Settle) }
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            }
+                            Box(
+                                sheetArtModifier.graphicsLayer {
+                                    scaleX = artScale
+                                    scaleY = artScale
+                                }
+                            ) {
+                                PodcastArtwork(
+                                    title = artistName.ifBlank { title },
+                                    url = artworkUrl,
+                                    size = artSize,
+                                    cornerRadius = 22.dp
+                                )
+                            }
+                        }
+                    }
+
+                    @Composable
+                    fun TitleBlock() {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = UnspliceIvory,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            if (artistName.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    artistName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = UnspliceMint,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = if (onOpenShow != null) Modifier.clickable(onClick = onOpenShow) else Modifier
+                                )
+                            }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = UnspliceSurface,
-                        border = BorderStroke(1.dp, UnspliceHairline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(UnspliceSurfaceElevated)
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+
+                    @Composable
+                    fun AdStatusPill() {
+                        AnimatedVisibility(
+                            visible = currentAd != null || showUndoSkip,
+                            enter = expandVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle)) + fadeIn(tween(UnspliceMotion.Quick)),
+                            exit = shrinkVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Leave)) + fadeOut(tween(UnspliceMotion.Quick))
+                        ) {
+                            Column {
+                                Spacer(Modifier.height(14.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (currentAd != null) UnspliceAmberContainer.copy(alpha = 0.9f) else UnspliceMintContainer.copy(alpha = 0.7f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (currentAd != null) UnspliceAmber.copy(alpha = 0.35f) else UnspliceMint.copy(alpha = 0.35f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    IconButton(
-                                        modifier = Modifier.size(34.dp).testTag("speed-down"),
-                                        onClick = { onStepSpeed(-0.1f) }
+                                    Row(
+                                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(Icons.Filled.Remove, contentDescription = "Decrease speed", tint = UnspliceIvory, modifier = Modifier.size(16.dp))
-                                    }
-                                    Text(
-                                        "${speed}x",
-                                        fontWeight = FontWeight.Bold,
-                                        color = UnspliceMint,
-                                        style = MaterialTheme.typography.labelLarge.tabular(),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier
-                                            .clickable(onClick = onCycleSpeed)
-                                            .padding(horizontal = 8.dp)
-                                    )
-                                    IconButton(
-                                        modifier = Modifier.size(34.dp).testTag("speed-up"),
-                                        onClick = { onStepSpeed(0.1f) }
-                                    ) {
-                                        Icon(Icons.Filled.Add, contentDescription = "Increase speed", tint = UnspliceIvory, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                                UnspliceFilterChip(
-                                    selected = sleepLabel != "Off",
-                                    label = "Sleep: $sleepLabel",
-                                    leadingIcon = Icons.Filled.Bedtime,
-                                    onClick = onCycleSleepTimer
-                                )
-                            }
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                UnspliceFilterChip(
-                                    selected = autoSkip,
-                                    enabled = canToggleAutoSkip,
-                                    label = if (autoSkip) "Auto-skip: ON" else "Auto-skip: OFF",
-                                    leadingIcon = Icons.Filled.Shield,
-                                    onClick = onToggleAutoSkip
-                                )
-                                UnspliceFilterChip(
-                                    selected = trimSilence,
-                                    label = "Trim silence",
-                                    leadingIcon = Icons.Filled.GraphicEq,
-                                    onClick = onToggleTrimSilence
-                                )
-                                UnspliceFilterChip(
-                                    selected = voiceBoost,
-                                    label = "Voice boost",
-                                    leadingIcon = Icons.Filled.RecordVoiceOver,
-                                    onClick = onToggleVoiceBoost
-                                )
-                                if (chapters.isNotEmpty()) {
-                                    UnspliceFilterChip(
-                                        selected = showPlayerChapters,
-                                        label = "Chapters (${chapters.size})",
-                                        leadingIcon = Icons.AutoMirrored.Filled.List,
-                                        onClick = onToggleChapters
-                                    )
-                                }
-                                if (hasTranscript) {
-                                    UnspliceFilterChip(
-                                        selected = false,
-                                        label = "Transcript",
-                                        leadingIcon = Icons.Filled.Subtitles,
-                                        onClick = onOpenTranscript
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    AnimatedVisibility(
-                        visible = showPlayerChapters && chapters.isNotEmpty(),
-                        enter = expandVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle)) + fadeIn(tween(UnspliceMotion.Quick)),
-                        exit = shrinkVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Leave)) + fadeOut(tween(UnspliceMotion.Quick))
-                    ) {
-                        Column {
-                            Spacer(Modifier.height(12.dp))
-                            val activeChapter = remember(chapters, position, duration) { currentChapter(chapters, position, duration) }
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = UnspliceSurface,
-                                border = BorderStroke(1.dp, UnspliceHairline),
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)
-                            ) {
-                                LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    items(chapters.size) { idx ->
-                                        val ch = chapters[idx]
-                                        val chEnd = ch.endMs ?: chapters.getOrNull(idx + 1)?.startMs ?: duration
-                                        val skippedSeg = segments.firstOrNull { it.startMs == ch.startMs && it.source == "chapter" }
-                                        val isActive = activeChapter?.startMs == ch.startMs
-                                        Row(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (isActive) UnspliceMintContainer else Color.Transparent)
-                                                .clickable { onSeek(ch.startMs) }
-                                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                formatTime(ch.startMs),
-                                                style = MaterialTheme.typography.labelSmall.tabular(),
-                                                color = if (isActive) UnspliceMint else UnspliceSlate,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.width(52.dp)
-                                            )
-                                            Text(
-                                                ch.title,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = if (isActive) UnspliceIvory else UnspliceIvory.copy(alpha = 0.88f),
-                                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                                modifier = Modifier.weight(1f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            TextButton(
-                                                onClick = { onToggleChapterSkip(ch, chEnd, skippedSeg) },
-                                                contentPadding = PaddingValues(horizontal = 8.dp)
-                                            ) {
-                                                Text(
-                                                    if (skippedSeg != null) "Unskip" else "Skip",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = UnspliceAmber,
-                                                    maxLines = 1,
-                                                    softWrap = false
+                                        Text(
+                                            if (currentAd != null) formatAdRemainingLabel(currentAd, position) else "Skipped ad segment",
+                                            style = MaterialTheme.typography.labelMedium.tabular(),
+                                            color = if (currentAd != null) UnspliceAmber else UnspliceMint,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (currentAd != null) {
+                                            FilledTonalButton(
+                                                onClick = { onSkipAd(currentAd) },
+                                                shape = RoundedCornerShape(50),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                                colors = ButtonDefaults.filledTonalButtonColors(
+                                                    containerColor = UnspliceAmber,
+                                                    contentColor = UnspliceOnAmber
                                                 )
+                                            ) {
+                                                Icon(Icons.Filled.FastForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Skip ad", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                            }
+                                        }
+                                        if (showUndoSkip) {
+                                            OutlinedButton(
+                                                onClick = onUndoSkip,
+                                                shape = RoundedCornerShape(50),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                                border = BorderStroke(1.dp, UnspliceMint.copy(alpha = 0.5f))
+                                            ) {
+                                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, tint = UnspliceMint, modifier = Modifier.size(15.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Undo skip", color = UnspliceMint, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                                             }
                                         }
                                     }
@@ -746,7 +529,294 @@ internal fun NowPlayingSheet(
                             }
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
+
+                    @Composable
+                    fun TransportRow() {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(30.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SeekButton(label = "15", mirrored = false, contentDescription = "Rewind 15 seconds") {
+                                onSeek((position - 15_000).coerceAtLeast(0))
+                            }
+                            val playInteractions = remember { MutableInteractionSource() }
+                            FilledIconButton(
+                                onClick = onTogglePlayPause,
+                                interactionSource = playInteractions,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = UnspliceMint,
+                                    contentColor = UnspliceOnMint
+                                ),
+                                modifier = Modifier.size(72.dp).pressScale(playInteractions, pressedScale = 0.9f)
+                            ) {
+                                AnimatedIcon(playing) { isPlaying ->
+                                    Icon(
+                                        if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        contentDescription = if (isPlaying) "Pause" else "Play",
+                                        modifier = Modifier.size(38.dp)
+                                    )
+                                }
+                            }
+                            SeekButton(label = "30", mirrored = true, contentDescription = "Forward 30 seconds") {
+                                onSeek((position + 30_000).coerceAtMost(duration))
+                            }
+                        }
+                    }
+
+                    @Composable
+                    fun DetailsList(modifier: Modifier) {
+                        LazyColumn(
+                            modifier = modifier,
+                            contentPadding = PaddingValues(bottom = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            item(key = "player-ad-breaks") {
+                                Surface(
+                                    onClick = onShowAdBreaks,
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = UnspliceSurface,
+                                    border = BorderStroke(1.dp, UnspliceHairline),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(UnspliceAmberContainer),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Filled.FastForward, contentDescription = null, tint = UnspliceAmber, modifier = Modifier.size(18.dp))
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Ad breaks", style = MaterialTheme.typography.labelLarge, color = UnspliceIvory)
+                                            Text(
+                                                remember(segments, autoSkip) { formatAdSummary(segments, autoSkip) }
+                                                    ?: "Review or scan for ads",
+                                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                                color = UnspliceSlate
+                                            )
+                                        }
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = UnspliceMuted
+                                        )
+                                    }
+                                }
+                            }
+                            item(key = "player-controls") {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = UnspliceSurface,
+                                    border = BorderStroke(1.dp, UnspliceHairline),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(UnspliceSurfaceElevated)
+                                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                IconButton(
+                                                    modifier = Modifier.size(44.dp).testTag("speed-down"),
+                                                    onClick = { onStepSpeed(-0.1f) }
+                                                ) {
+                                                    Icon(Icons.Filled.Remove, contentDescription = "Decrease speed", tint = UnspliceIvory, modifier = Modifier.size(16.dp))
+                                                }
+                                                Text(
+                                                    "${speed}x",
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = UnspliceMint,
+                                                    style = MaterialTheme.typography.labelLarge.tabular(),
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier
+                                                        .clickable(onClick = onCycleSpeed)
+                                                        .padding(horizontal = 8.dp)
+                                                )
+                                                IconButton(
+                                                    modifier = Modifier.size(44.dp).testTag("speed-up"),
+                                                    onClick = { onStepSpeed(0.1f) }
+                                                ) {
+                                                    Icon(Icons.Filled.Add, contentDescription = "Increase speed", tint = UnspliceIvory, modifier = Modifier.size(16.dp))
+                                                }
+                                            }
+                                            UnspliceFilterChip(
+                                                selected = sleepLabel != "Off",
+                                                label = "Sleep: $sleepLabel",
+                                                leadingIcon = Icons.Filled.Bedtime,
+                                                onClick = onCycleSleepTimer
+                                            )
+                                        }
+                                        Row(
+                                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            UnspliceFilterChip(
+                                                selected = autoSkip,
+                                                enabled = canToggleAutoSkip,
+                                                label = if (autoSkip) "Auto-skip: ON" else "Auto-skip: OFF",
+                                                leadingIcon = Icons.Filled.Shield,
+                                                onClick = onToggleAutoSkip
+                                            )
+                                            UnspliceFilterChip(
+                                                selected = trimSilence,
+                                                label = "Trim silence",
+                                                leadingIcon = Icons.Filled.GraphicEq,
+                                                onClick = onToggleTrimSilence
+                                            )
+                                            UnspliceFilterChip(
+                                                selected = voiceBoost,
+                                                label = "Voice boost",
+                                                leadingIcon = Icons.Filled.RecordVoiceOver,
+                                                onClick = onToggleVoiceBoost
+                                            )
+                                            if (chapters.isNotEmpty()) {
+                                                UnspliceFilterChip(
+                                                    selected = showPlayerChapters,
+                                                    label = "Chapters (${chapters.size})",
+                                                    leadingIcon = Icons.AutoMirrored.Filled.List,
+                                                    onClick = onToggleChapters
+                                                )
+                                            }
+                                            if (hasTranscript) {
+                                                UnspliceFilterChip(
+                                                    selected = false,
+                                                    label = "Transcript",
+                                                    leadingIcon = Icons.Filled.Subtitles,
+                                                    onClick = onOpenTranscript
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (showPlayerChapters && chapters.isNotEmpty()) {
+                                item(key = "player-chapters") {
+                                    val activeChapter = remember(chapters, position, duration) { currentChapter(chapters, position, duration) }
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = UnspliceSurface,
+                                        border = BorderStroke(1.dp, UnspliceHairline),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            chapters.forEachIndexed { idx, ch ->
+                                                val chEnd = ch.endMs ?: chapters.getOrNull(idx + 1)?.startMs ?: duration
+                                                val skippedSeg = segments.firstOrNull { it.startMs == ch.startMs && it.source == "chapter" }
+                                                val isActive = activeChapter?.startMs == ch.startMs
+                                                Row(
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(if (isActive) UnspliceMintContainer else Color.Transparent)
+                                                        .clickable { onSeek(ch.startMs) }
+                                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        formatTime(ch.startMs),
+                                                        style = MaterialTheme.typography.labelSmall.tabular(),
+                                                        color = if (isActive) UnspliceMint else UnspliceSlate,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.width(52.dp)
+                                                    )
+                                                    Text(
+                                                        ch.title,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = if (isActive) UnspliceIvory else UnspliceIvory.copy(alpha = 0.88f),
+                                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                                        modifier = Modifier.weight(1f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    TextButton(
+                                                        onClick = { onToggleChapterSkip(ch, chEnd, skippedSeg) },
+                                                        contentPadding = PaddingValues(horizontal = 8.dp)
+                                                    ) {
+                                                        Text(
+                                                            if (skippedSeg != null) "Unskip" else "Skip",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = UnspliceAmber,
+                                                            maxLines = 1,
+                                                            softWrap = false
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (widePlayer) {
+                        Column(
+                            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            TopBlock()
+                            Spacer(Modifier.height(16.dp))
+                            Row(
+                                Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(28.dp)
+                            ) {
+                                Column(
+                                    Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    ArtworkBlock()
+                                    Spacer(Modifier.height(18.dp))
+                                    TitleBlock()
+                                }
+                                Column(Modifier.weight(1.15f)) {
+                                    AdStatusPill()
+                                    Spacer(Modifier.height(18.dp))
+                                    PlaybackProgress(position, duration, segments, chapters, autoSkip, highlightSkip = showUndoSkip, onSeek = onSeek)
+                                    Spacer(Modifier.height(14.dp))
+                                    TransportRow()
+                                    Spacer(Modifier.height(20.dp))
+                                    DetailsList(Modifier.weight(1f).fillMaxWidth())
+                                }
+                            }
+                        }
+                    } else {
+                        Column(
+                            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            TopBlock()
+                            Spacer(Modifier.height(14.dp))
+                            ArtworkBlock()
+                            Spacer(Modifier.height(18.dp))
+                            TitleBlock()
+                            AdStatusPill()
+                            Spacer(Modifier.height(18.dp))
+                            PlaybackProgress(position, duration, segments, chapters, autoSkip, highlightSkip = showUndoSkip, onSeek = onSeek)
+                            Spacer(Modifier.height(14.dp))
+                            TransportRow()
+                            Spacer(Modifier.height(20.dp))
+                            DetailsList(Modifier.weight(1f).fillMaxWidth())
+                        }
+                    }
                 }
                 // Notices raised from the full player (sleep timer, auto-skip, kept breaks) appear
                 // here, above the player, rather than behind it.

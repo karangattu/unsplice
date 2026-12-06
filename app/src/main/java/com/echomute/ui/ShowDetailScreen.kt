@@ -139,15 +139,12 @@ internal fun ShowDetailScreen(
     onRequestDeleteEpisode: (Episode) -> Unit
 ) {
     val auraColor = rememberPodcastAuraColor(podcast.title, podcast.artworkUrl)
+    var showMenuOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(auraColor.copy(alpha = 0.72f), auraColor.copy(alpha = 0.56f))
-                    )
-                )
+                .background(UnspliceMidnight)
                 .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -192,6 +189,24 @@ internal fun ShowDetailScreen(
                         contentDescription = "Podcast settings",
                         tint = if (podcastSettingsOpen) UnspliceMint else UnspliceIvory,
                         modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+            Box {
+                IconButton(onClick = { showMenuOpen = true }, modifier = Modifier.testTag("show-more-actions")) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Show actions", tint = UnspliceIvory)
+                }
+                DropdownMenu(expanded = showMenuOpen, onDismissRequest = { showMenuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Archive all played episodes") },
+                        enabled = episodes.any { it.finished && !it.archived },
+                        modifier = Modifier.testTag("archive-played-episodes"),
+                        onClick = { showMenuOpen = false; onArchivePlayedEpisodes() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Unsubscribe & delete downloads", color = MaterialTheme.colorScheme.error) },
+                        onClick = { showMenuOpen = false; onRequestRemovePodcast() }
                     )
                 }
             }
@@ -290,67 +305,64 @@ internal fun ShowDetailScreen(
                                             )
                                         )
                                     }
-                                    AnimatedVisibility(visible = podcastSettingsOpen) {
-                                        Column {
-                                            HorizontalDivider(Modifier.padding(vertical = 10.dp), color = UnspliceHairline)
-                                            SettingValueRow("Skip intro", "${podcast.skipIntroSec}s") {
-                                                val next = nextCycleInt(podcast.skipIntroSec, listOf(0, 15, 30, 45, 60))
-                                                onUpdatePodcast(podcast.copy(skipIntroSec = next))
-                                            }
-                                            SettingValueRow("Skip outro", "${podcast.skipOutroSec}s") {
-                                                val next = nextCycleInt(podcast.skipOutroSec, listOf(0, 15, 30, 45, 60))
-                                                onUpdatePodcast(podcast.copy(skipOutroSec = next))
-                                            }
-                                            SettingValueRow("Playback speed", podcast.customSpeed?.let { "${it}x" } ?: "Default") {
-                                                onUpdatePodcast(podcast.copy(customSpeed = nextCustomSpeed(podcast.customSpeed)))
-                                            }
-                                            Row(
-                                                Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = 4.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text("Auto-download new episodes", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                                                Switch(
-                                                    checked = podcast.autoDownload,
-                                                    onCheckedChange = { enabled -> onUpdatePodcast(podcast.copy(autoDownload = enabled)) },
-                                                    colors = SwitchDefaults.colors(
-                                                        checkedThumbColor = UnspliceOnMint,
-                                                        checkedTrackColor = UnspliceMint,
-                                                        uncheckedThumbColor = UnspliceSlate,
-                                                        uncheckedTrackColor = UnspliceSurfaceBright,
-                                                        uncheckedBorderColor = UnspliceOutline
-                                                    )
+                                }
+                            }
+                            AnimatedVisibility(visible = podcastSettingsOpen) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = UnspliceSurfaceElevated.copy(alpha = 0.78f),
+                                    border = BorderStroke(1.dp, UnspliceHairline),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                        Text(
+                                            "Show settings",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(bottom = 4.dp)
+                                        )
+                                        SettingValueRow("Skip intro", "${podcast.skipIntroSec}s") {
+                                            val next = nextCycleInt(podcast.skipIntroSec, listOf(0, 15, 30, 45, 60))
+                                            onUpdatePodcast(podcast.copy(skipIntroSec = next))
+                                        }
+                                        SettingValueRow("Skip outro", "${podcast.skipOutroSec}s") {
+                                            val next = nextCycleInt(podcast.skipOutroSec, listOf(0, 15, 30, 45, 60))
+                                            onUpdatePodcast(podcast.copy(skipOutroSec = next))
+                                        }
+                                        SettingValueRow("Playback speed", podcast.customSpeed?.let { "${it}x" } ?: "Default") {
+                                            onUpdatePodcast(podcast.copy(customSpeed = nextCustomSpeed(podcast.customSpeed)))
+                                        }
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = 4.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Auto-download new episodes", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                                            Switch(
+                                                checked = podcast.autoDownload,
+                                                onCheckedChange = { enabled -> onUpdatePodcast(podcast.copy(autoDownload = enabled)) },
+                                                colors = SwitchDefaults.colors(
+                                                    checkedThumbColor = UnspliceOnMint,
+                                                    checkedTrackColor = UnspliceMint,
+                                                    uncheckedThumbColor = UnspliceSlate,
+                                                    uncheckedTrackColor = UnspliceSurfaceBright,
+                                                    uncheckedBorderColor = UnspliceOutline
                                                 )
-                                            }
-                                            Spacer(Modifier.height(8.dp))
-                                            OutlinedButton(
-                                                onClick = onArchivePlayedEpisodes,
-                                                enabled = episodes.any { it.finished && !it.archived },
-                                                shape = RoundedCornerShape(12.dp),
-                                                border = BorderStroke(1.dp, UnspliceHairline),
-                                                modifier = Modifier.fillMaxWidth().testTag("archive-played-episodes")
-                                            ) {
-                                                Text("Archive all played episodes", maxLines = 1, softWrap = false)
-                                            }
-                                            Spacer(Modifier.height(8.dp))
-                                            OutlinedButton(
-                                                onClick = onRequestRemovePodcast,
-                                                shape = RoundedCornerShape(12.dp),
-                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text("Unsubscribe & delete downloads", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
-                                            }
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                }
+            }
+            stickyHeader(key = "episode-filters") {
+                Column(Modifier.background(UnspliceMidnight)) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
@@ -373,12 +385,32 @@ internal fun ShowDetailScreen(
                                 tint = if (episodeSearchOpen) UnspliceMint else UnspliceSlate
                             )
                         }
-                        IconButton(onClick = onToggleSort, modifier = Modifier.testTag("sort-episodes")) {
-                            Icon(
-                                Icons.Filled.SwapVert,
-                                contentDescription = if (oldestFirst) "Sorted oldest first" else "Sorted newest first",
-                                tint = if (oldestFirst) UnspliceMint else UnspliceSlate
-                            )
+                        Surface(
+                            onClick = onToggleSort,
+                            shape = RoundedCornerShape(50),
+                            color = UnspliceSurface,
+                            border = BorderStroke(1.dp, UnspliceHairline),
+                            modifier = Modifier.height(40.dp).testTag("sort-episodes")
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Filled.SwapVert,
+                                    contentDescription = if (oldestFirst) "Sorted oldest first" else "Sorted newest first",
+                                    tint = if (oldestFirst) UnspliceMint else UnspliceSlate,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (oldestFirst) "Oldest" else "Newest",
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    color = if (oldestFirst) UnspliceMint else UnspliceSlate,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                     AnimatedVisibility(visible = episodeSearchOpen) {
@@ -543,11 +575,11 @@ private fun EpisodeCard(
                 StarToggleButton(
                     starred = episode.starred,
                     onToggle = onToggleStar,
-                    modifier = Modifier.size(30.dp).testTag("star-${episode.id}")
+                    modifier = Modifier.size(48.dp).testTag("star-${episode.id}")
                 )
                 Box {
                     IconButton(
-                        modifier = Modifier.size(30.dp).testTag("episode-menu-${episode.id}"),
+                        modifier = Modifier.testTag("episode-menu-${episode.id}"),
                         onClick = { menuOpen = true }
                     ) {
                         Icon(
@@ -857,7 +889,7 @@ private fun EpisodeCard(
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton(
-                    modifier = Modifier.size(36.dp).testTag("play-next-${episode.title}"),
+                    modifier = Modifier.size(44.dp).testTag("play-next-${episode.title}"),
                     onClick = onPlayNext
                 ) {
                     Icon(
@@ -867,7 +899,7 @@ private fun EpisodeCard(
                     )
                 }
                 IconButton(
-                    modifier = Modifier.size(36.dp).testTag("add-${episode.title}"),
+                    modifier = Modifier.size(44.dp).testTag("add-${episode.title}"),
                     onClick = onAddToQueue
                 ) {
                     Icon(
@@ -878,7 +910,7 @@ private fun EpisodeCard(
                 }
                 if (!isWorking && downloaded) {
                     IconButton(
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(44.dp),
                         onClick = onDeleteDownload
                     ) {
                         Icon(

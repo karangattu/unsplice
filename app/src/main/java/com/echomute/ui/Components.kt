@@ -42,6 +42,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -50,6 +51,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -644,6 +647,104 @@ internal fun StarToggleButton(
                 tint = if (isStarred) UnspliceAmber else UnspliceMuted,
                 modifier = Modifier.size(19.dp)
             )
+        }
+    }
+}
+
+/** Title, date and progress lines shared by every episode row variant. */
+@Composable
+internal fun EpisodeMetaTexts(
+    episode: Episode,
+    podcastTitle: String?,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier) {
+        Text(
+            episode.title,
+            style = MaterialTheme.typography.titleMedium,
+            color = UnspliceIvory,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        episode.publishedAt?.let { publishedAt ->
+            Text(
+                formatPublished(publishedAt),
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = UnspliceSlate,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        val meta = listOfNotNull(
+            progressLabel(episode.positionMs, episode.durationMs, episode.finished),
+            podcastTitle
+        )
+        if (meta.isNotEmpty()) {
+            Text(
+                meta.joinToString(" \u2022 "),
+                style = MaterialTheme.typography.bodySmall,
+                color = UnspliceMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * The one compact episode row: artwork, shared meta texts, optional star/trailing actions and a
+ * mint play button. Used by the Home episodes feed; the show page keeps this row's text block in
+ * its expanded card and the queue adds drag/overflow via [trailing].
+ */
+@Composable
+internal fun EpisodeRow(
+    episode: Episode,
+    podcast: Podcast?,
+    onPlay: () -> Unit,
+    modifier: Modifier = Modifier,
+    onToggleStar: (() -> Unit)? = null,
+    leftSwipe: SwipeAction? = null,
+    rightSwipe: SwipeAction? = null,
+    trailing: @Composable (() -> Unit)? = null
+) {
+    SwipeActionBox(
+        key = episode.id,
+        modifier = modifier.fillMaxWidth(),
+        leftAction = leftSwipe,
+        rightAction = rightSwipe
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = UnspliceSurface,
+            border = BorderStroke(1.dp, UnspliceHairline)
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    PodcastArtwork(podcast?.title ?: episode.title, podcast?.artworkUrl, size = 48.dp, cornerRadius = 12.dp)
+                    Spacer(Modifier.width(12.dp))
+                    EpisodeMetaTexts(episode, podcast?.title, Modifier.weight(1f))
+                    trailing?.invoke()
+                    if (onToggleStar != null) {
+                        StarToggleButton(starred = episode.starred, onToggle = onToggleStar)
+                    }
+                    FilledIconButton(
+                        onClick = onPlay,
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = UnspliceMint,
+                            contentColor = UnspliceOnMint
+                        ),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = "Play ${episode.title}", modifier = Modifier.size(20.dp))
+                    }
+                }
+                val epDuration = episode.durationMs
+                if (!episode.finished && episode.positionMs > 0 && epDuration != null && epDuration > 0) {
+                    Spacer(Modifier.height(10.dp))
+                    UnspliceProgressBar(fraction = episode.positionMs.toFloat() / epDuration, height = 3.dp)
+                }
+            }
         }
     }
 }

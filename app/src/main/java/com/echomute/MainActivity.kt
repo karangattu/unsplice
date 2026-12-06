@@ -32,12 +32,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -49,10 +50,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,7 +68,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -102,11 +110,10 @@ class MainActivity : ComponentActivity() {
 /** Where the app is right now. [depth] orders screens so a deeper one slides in over a shallower one. */
 private sealed interface Screen {
     val depth: Int
-    data object Library : Screen { override val depth = 0 }
-    data object Filters : Screen { override val depth = 1 }
-    data object Discover : Screen { override val depth = 2 }
-    data object UpNext : Screen { override val depth = 3 }
-    data class Show(val podcastId: String) : Screen { override val depth = 4 }
+    data object Home : Screen { override val depth = 0 }
+    data object Discover : Screen { override val depth = 1 }
+    data object UpNext : Screen { override val depth = 2 }
+    data class Show(val podcastId: String) : Screen { override val depth = 3 }
 }
 
 /**
@@ -139,6 +146,66 @@ private fun screenTransition(initial: Screen, target: Screen): ContentTransform 
 
 /** What the mini player shows. Kept around so it can animate out with its text still on screen. */
 private data class MiniPlayerLabels(val title: String, val artist: String, val artworkUrl: String?)
+
+@Composable
+private fun NavDestinationIcon(destination: String, icon: ImageVector, upcomingCount: Int) {
+    if (destination == "Up Next") {
+        BadgedBox(
+            badge = {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = upcomingCount > 0,
+                    enter = scaleIn(UnspliceMotion.pop()) + fadeIn(tween(UnspliceMotion.Quick)),
+                    exit = scaleOut(tween(UnspliceMotion.Quick)) + fadeOut(tween(UnspliceMotion.Quick))
+                ) {
+                    Badge(containerColor = UnspliceMint, contentColor = UnspliceOnMint) {
+                        RollingCountText(
+                            count = upcomingCount,
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = UnspliceOnMint
+                        )
+                    }
+                }
+            }
+        ) {
+            Icon(icon, contentDescription = null)
+        }
+    } else {
+        Icon(icon, contentDescription = null)
+    }
+}
+
+@Composable
+private fun MainNavigationRail(
+    modifier: Modifier = Modifier,
+    currentTab: String,
+    upcomingCount: Int,
+    onSelect: (String) -> Unit
+) {
+    NavigationRail(modifier = modifier, containerColor = UnspliceSurface) {
+        Spacer(Modifier.weight(1f))
+        listOf(
+            Triple("Home", Icons.Filled.LibraryMusic, "Home"),
+            Triple("Discover", Icons.Filled.Search, "Discover"),
+            Triple("Up Next", Icons.AutoMirrored.Filled.QueueMusic, "Up Next")
+        ).forEach { (label, icon, destination) ->
+            val isSelected = currentTab == destination
+            NavigationRailItem(
+                selected = isSelected,
+                onClick = { onSelect(destination) },
+                icon = { NavDestinationIcon(destination, icon, upcomingCount) },
+                label = { Text(label, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal) },
+                colors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = UnspliceMint,
+                    selectedTextColor = UnspliceMint,
+                    indicatorColor = UnspliceMint.copy(alpha = 0.14f),
+                    unselectedIconColor = UnspliceMuted,
+                    unselectedTextColor = UnspliceMuted
+                )
+            )
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}
 
 @Composable
 private fun UnspliceApp() {
@@ -219,7 +286,7 @@ private fun UnspliceApp() {
     val queue by playback.queue.collectAsState()
     val currentIndex by playback.currentIndex.collectAsState()
     var autoDownloadLimit by remember { mutableStateOf(effectsPrefs.getInt(AUTO_DOWNLOAD_LIMIT_KEY, 2)) }
-    var tab by remember { mutableStateOf("Library") }
+    var tab by remember { mutableStateOf("Home") }
     var playerExpanded by remember { mutableStateOf(false) }
     var libraryRefreshing by remember { mutableStateOf(false) }
     var oldestFirst by rememberSaveable { mutableStateOf(false) }
@@ -392,8 +459,8 @@ private fun UnspliceApp() {
         return true
     }
 
-    BackHandler(enabled = !playerExpanded && (selectedId != null || tab != "Library")) {
-        if (selectedId != null) selectedId = null else tab = "Library"
+    BackHandler(enabled = !playerExpanded && (selectedId != null || tab != "Home")) {
+        if (selectedId != null) selectedId = null else tab = "Home"
     }
 
     LaunchedEffect(Unit) {
@@ -756,9 +823,18 @@ private fun UnspliceApp() {
     val showUndoSkip = lastSkip == currentId && currentId != null
     val screen = when {
         tab == "Up Next" -> Screen.UpNext
-        tab == "Filters" -> Screen.Filters
         tab == "Discover" -> Screen.Discover
-        else -> selectedId?.let { Screen.Show(it) } ?: Screen.Library
+        else -> selectedId?.let { Screen.Show(it) } ?: Screen.Home
+    }
+    val expandedLayout = LocalConfiguration.current.screenWidthDp >= 600
+    val wideLayout = LocalConfiguration.current.screenWidthDp >= 840
+    val filteredSmart = remember(allEpisodes, smartFilter, smartQuery) {
+        filterSmartEpisodes(allEpisodes, smartFilter, smartQuery)
+    }
+    val continueEpisodes = remember(allEpisodes) {
+        allEpisodes
+            .filter { it.positionMs > 0 && !it.finished && !it.archived }
+            .sortedByDescending { it.publishedAt ?: 0L }
     }
 
     @OptIn(ExperimentalSharedTransitionApi::class)
@@ -834,10 +910,10 @@ private fun UnspliceApp() {
                         )
                     }
                     HorizontalDivider(color = UnspliceHairline, thickness = 0.8.dp)
+                    if (!expandedLayout) {
                     NavigationBar(containerColor = UnspliceSurface, tonalElevation = 0.dp) {
                         listOf(
-                            Triple("Library", Icons.Filled.LibraryMusic, "Library"),
-                            Triple("Filters", Icons.Filled.FilterList, "Filters"),
+                            Triple("Home", Icons.Filled.LibraryMusic, "Home"),
                             Triple("Discover", Icons.Filled.Search, "Discover"),
                             Triple("Up Next", Icons.AutoMirrored.Filled.QueueMusic, "Up Next")
                         ).forEach { (label, icon, destination) ->
@@ -845,31 +921,7 @@ private fun UnspliceApp() {
                             NavigationBarItem(
                                 selected = isSelected,
                                 onClick = { tab = destination; selectedId = null },
-                                icon = {
-                                    if (destination == "Up Next") {
-                                        BadgedBox(
-                                            badge = {
-                                                androidx.compose.animation.AnimatedVisibility(
-                                                    visible = upcoming.isNotEmpty(),
-                                                    enter = scaleIn(UnspliceMotion.pop()) + fadeIn(tween(UnspliceMotion.Quick)),
-                                                    exit = scaleOut(tween(UnspliceMotion.Quick)) + fadeOut(tween(UnspliceMotion.Quick))
-                                                ) {
-                                                    Badge(containerColor = UnspliceMint, contentColor = UnspliceOnMint) {
-                                                        RollingCountText(
-                                                            count = upcoming.size,
-                                                            style = MaterialTheme.typography.labelSmall.tabular(),
-                                                            color = UnspliceOnMint
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        ) {
-                                            Icon(icon, contentDescription = null)
-                                        }
-                                    } else {
-                                        Icon(icon, contentDescription = null)
-                                    }
-                                },
+                                icon = { NavDestinationIcon(destination, icon, upcoming.size) },
                                 label = { Text(label, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = UnspliceMint,
@@ -881,6 +933,7 @@ private fun UnspliceApp() {
                             )
                         }
                     }
+                    }
                 }
             }
         ) { padding ->
@@ -890,6 +943,10 @@ private fun UnspliceApp() {
                 modifier = Modifier.fillMaxSize().padding(padding),
                 label = "screen"
             ) { target ->
+                Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier.fillMaxSize().padding(start = if (expandedLayout) 80.dp else 0.dp)
+                ) {
                 when (target) {
                     Screen.UpNext -> {
                         QueueTab(
@@ -960,22 +1017,6 @@ private fun UnspliceApp() {
                             }
                         )
                     }
-                    Screen.Filters -> {
-                        val filteredSmart = remember(allEpisodes, smartFilter, smartQuery) {
-                            filterSmartEpisodes(allEpisodes, smartFilter, smartQuery)
-                        }
-                        FiltersTab(
-                            smartFilter = smartFilter,
-                            smartQuery = smartQuery,
-                            episodes = filteredSmart,
-                            podcastsById = podcastsById,
-                            onSelectFilter = { smartFilter = it },
-                            onQueryChange = { smartQuery = it },
-                            onToggleStar = { ep -> scope.launch { dao.setStarred(ep.id, !ep.starred) } },
-                            onToggleFinished = ::toggleEpisodeFinished,
-                            onPlayEpisode = { ep, pod -> playEpisode(ep, pod) }
-                        )
-                    }
                     Screen.Discover -> {
                         DiscoverTab(
                             searchQuery = searchQuery,
@@ -990,11 +1031,11 @@ private fun UnspliceApp() {
                             onSubscribeFeed = { url -> scope.launch { subscribeUrl(url) } },
                             onOpenSubscribed = { pod ->
                                 selectedId = pod.id
-                                tab = "Library"
+                                tab = "Home"
                             }
                         )
                     }
-                    Screen.Library -> {
+                    Screen.Home -> {
                         LibraryTab(
                             version = appVersion,
                             podcasts = podcasts,
@@ -1021,10 +1062,64 @@ private fun UnspliceApp() {
                             onDownloadUpdate = { release -> startUpdateDownload(release) },
                             onSelectPodcast = { selectedId = it },
                             onRequestRemovePodcast = { podcastPendingRemoval = it },
-                            onOpenDiscover = { tab = "Discover" }
+                            onOpenDiscover = { tab = "Discover" },
+                            continueEpisodes = continueEpisodes,
+                            podcastsById = podcastsById,
+                            onPlayEpisode = { ep, pod -> playEpisode(ep, pod) },
+                            smartFilter = smartFilter,
+                            smartQuery = smartQuery,
+                            filteredEpisodes = filteredSmart,
+                            onSelectSmartFilter = { smartFilter = it },
+                            onSmartQueryChange = { smartQuery = it },
+                            onToggleStar = { ep -> scope.launch { dao.setStarred(ep.id, !ep.starred) } },
+                            onToggleFinished = ::toggleEpisodeFinished
                         )
                     }
                     is Screen.Show -> podcastsById[target.podcastId]?.let { podcast ->
+                        if (wideLayout) {
+                            Row(Modifier.fillMaxSize()) {
+                                Box(Modifier.weight(0.85f).fillMaxHeight()) {
+                                    LibraryTab(
+                                        version = appVersion,
+                                        podcasts = podcasts,
+                                        unplayedCounts = unplayedCounts,
+                                        latestPublishedByPodcast = latestPublished,
+                                        gridLayout = gridLayout,
+                                        update = update,
+                                        updateDownload = updateDownload,
+                                        refreshing = libraryRefreshing,
+                                        onRefresh = {
+                                            scope.launch {
+                                                libraryRefreshing = true
+                                                try {
+                                                    DefaultSubscription.refreshFeeds(context, dao)
+                                                    Notices.show("Library refreshed", NoticeKind.Success)
+                                                } finally {
+                                                    libraryRefreshing = false
+                                                }
+                                            }
+                                        },
+                                        onToggleLayout = { gridLayout = !gridLayout },
+                                        onOpenStats = { showStatsDialog = true },
+                                        onOpenSettings = { showSettingsDialog = true },
+                                        onDownloadUpdate = { release -> startUpdateDownload(release) },
+                                        onSelectPodcast = { selectedId = it },
+                                        onRequestRemovePodcast = { podcastPendingRemoval = it },
+                                        onOpenDiscover = { tab = "Discover" },
+                                        continueEpisodes = continueEpisodes,
+                                        podcastsById = podcastsById,
+                                        onPlayEpisode = { ep, pod -> playEpisode(ep, pod) },
+                                        smartFilter = smartFilter,
+                                        smartQuery = smartQuery,
+                                        filteredEpisodes = filteredSmart,
+                                        onSelectSmartFilter = { smartFilter = it },
+                                        onSmartQueryChange = { smartQuery = it },
+                                        onToggleStar = { ep -> scope.launch { dao.setStarred(ep.id, !ep.starred) } },
+                                        onToggleFinished = ::toggleEpisodeFinished
+                                    )
+                                }
+                                VerticalDivider(color = UnspliceHairline)
+                                Box(Modifier.weight(1.25f).fillMaxHeight()) {
                         ShowDetailRoute(
                             podcast = podcast,
                             dao = dao,
@@ -1056,6 +1151,52 @@ private fun UnspliceApp() {
                             onArchivePlayedEpisodes = ::archivePlayedEpisodes,
                             onRestoreEpisode = { ep -> scope.launch { dao.setArchived(ep.id, false) } },
                             onRequestDeleteEpisode = { ep -> episodePendingDeletion = ep }
+                        )
+                                }
+                            }
+                        } else {
+                        ShowDetailRoute(
+                            podcast = podcast,
+                            dao = dao,
+                            unplayedCount = unplayedCounts[podcast.id] ?: 0,
+                            oldestFirst = oldestFirst,
+                            activeProgressMap = activeProgressMap,
+                            filesDir = context.filesDir,
+                            onBack = { selectedId = null },
+                            onToggleSort = { oldestFirst = !oldestFirst },
+                            onPlayEpisode = ::playEpisode,
+                            onPlayNext = ::playNext,
+                            onAddToQueue = ::addToQueue,
+                            onSeekTimestamp = { ep, pod, ms -> playEpisode(ep, pod, seekToMs = ms) },
+                            onScanAgain = ::startDownload,
+                            onDownloadEpisode = ::startDownload,
+                            onCancelEpisode = { ep ->
+                                scope.launch {
+                                    cancelEpisode(context, dao, ep)
+                                    Notices.show("Download cancelled", NoticeKind.Info)
+                                }
+                            },
+                            onDeleteDownload = ::deleteDownload,
+                            onToggleFinished = ::toggleEpisodeFinished,
+                            onToggleStar = { ep -> scope.launch { dao.setStarred(ep.id, !ep.starred) } },
+                            onKeepSegment = ::keepSegment,
+                            onOpenTranscript = ::openTranscriptFor,
+                            onRequestRemovePodcast = { podcastPendingRemoval = it },
+                            onArchiveEpisode = ::archiveEpisode,
+                            onArchivePlayedEpisodes = ::archivePlayedEpisodes,
+                            onRestoreEpisode = { ep -> scope.launch { dao.setArchived(ep.id, false) } },
+                            onRequestDeleteEpisode = { ep -> episodePendingDeletion = ep }
+                        )
+                        }
+                    }
+                    }
+                    }
+                    if (expandedLayout) {
+                        MainNavigationRail(
+                            modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight(),
+                            currentTab = tab,
+                            upcomingCount = upcoming.size,
+                            onSelect = { tab = it; selectedId = null }
                         )
                     }
                 }
@@ -1091,7 +1232,7 @@ private fun UnspliceApp() {
                 {
                     playerExpanded = false
                     selectedId = pod.id
-                    tab = "Library"
+                    tab = "Home"
                 }
             },
             onTogglePlayPause = ::togglePlayPause,

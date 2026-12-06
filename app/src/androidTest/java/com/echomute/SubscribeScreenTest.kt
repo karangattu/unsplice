@@ -35,7 +35,7 @@ class SubscribeScreenTest {
             compose.onNodeWithText("Add via RSS feed").performClick()
             compose.onNodeWithText("Feed URL").performTextInput(server.url("/feed").toString())
             compose.onNodeWithText("Subscribe").performClick()
-            compose.onNodeWithText("Library").performClick()
+            compose.onNodeWithText("Home").performClick()
             compose.waitUntil(15000) { compose.onAllNodes(androidx.compose.ui.test.hasText(show)).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(show).performClick()
             compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText("Device Test Episode")).fetchSemanticsNodes().isNotEmpty() }
@@ -65,7 +65,7 @@ class SubscribeScreenTest {
                 compose.onNodeWithText("Add via RSS feed").performClick()
                 compose.onNodeWithText("Feed URL").performTextInput(server.url("/feed").toString())
                 compose.onNodeWithText("Subscribe").performClick()
-                compose.onNodeWithText("Library").performClick()
+                compose.onNodeWithText("Home").performClick()
                 compose.waitUntil(15000) { compose.onAllNodes(androidx.compose.ui.test.hasText(show)).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText(show).performClick()
                 compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText(episode)).fetchSemanticsNodes().isNotEmpty() }
