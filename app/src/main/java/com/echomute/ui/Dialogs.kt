@@ -262,6 +262,10 @@ internal fun SettingsDialog(
     onAutoArchiveChange: (Boolean) -> Unit,
     onAutoDownloadLimitChange: () -> Unit,
     onClearPodcastStorage: (PodcastStorageUsage) -> Unit,
+    onExportSubscriptions: () -> Unit,
+    onImportSubscriptions: () -> Unit,
+    onExportBackup: () -> Unit,
+    onRestoreBackup: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (AppRelease) -> Unit,
     onDismiss: () -> Unit
@@ -340,6 +344,35 @@ internal fun SettingsDialog(
                     }
                 }
             }
+            SettingsSectionCard(title = "Subscriptions & Backup") {
+                BackupActionRow(
+                    title = "Export subscriptions (OPML)",
+                    subtitle = "Save your shows for any podcast app.",
+                    action = "Export",
+                    onClick = onExportSubscriptions
+                )
+                HorizontalDivider(color = UnspliceHairline)
+                BackupActionRow(
+                    title = "Import subscriptions (OPML)",
+                    subtitle = "Subscribe to every feed in an OPML file.",
+                    action = "Import",
+                    onClick = onImportSubscriptions
+                )
+                HorizontalDivider(color = UnspliceHairline)
+                BackupActionRow(
+                    title = "Export library backup",
+                    subtitle = "Keeps progress, stars and archived episodes.",
+                    action = "Export",
+                    onClick = onExportBackup
+                )
+                HorizontalDivider(color = UnspliceHairline)
+                BackupActionRow(
+                    title = "Restore library backup",
+                    subtitle = "Re-subscribes shows and restores episode state.",
+                    action = "Restore",
+                    onClick = onRestoreBackup
+                )
+            }
             SettingsSectionCard(title = "Updates") {
                 Text(
                     "Installed version ${version?.let { "v$it" } ?: "unknown"}",
@@ -396,6 +429,27 @@ internal fun SettingsDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BackupActionRow(
+    title: String,
+    subtitle: String,
+    action: String,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = UnspliceIvory)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = UnspliceSlate)
+        }
+        TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+            Text(action, color = UnspliceMint, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
     }
 }

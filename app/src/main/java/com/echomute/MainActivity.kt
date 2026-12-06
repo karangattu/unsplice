@@ -87,6 +87,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -216,6 +217,7 @@ private fun UnspliceApp() {
     LaunchedEffect(Unit) { Notices.run() }
 
     var pendingDownloadId by rememberSaveable { mutableStateOf<String?>(null) }
+
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         val episodeId = pendingDownloadId
         pendingDownloadId = null
@@ -239,6 +241,95 @@ private fun UnspliceApp() {
     val unplayedCounts = remember(allEpisodes) { unplayedCountsByPodcast(allEpisodes) }
     val latestPublished = remember(allEpisodes) { latestPublishedByPodcast(allEpisodes) }
     val activeProgressMap by EpisodeProgressTracker.progress.collectAsState()
+
+    fun writeToUri(uri: android.net.Uri, text: String) {
+        context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+    }
+
+    suspend fun readFromUri(uri: android.net.Uri): String = withContext(Dispatchers.IO) {
+        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+    }
+
+    val exportOpmlLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val text = buildOpml(podcasts)
+                withContext(Dispatchers.IO) { writeToUri(uri, text) }
+                Notices.show("Subscriptions exported", NoticeKind.Success)
+            } catch (e: Exception) {
+                Notices.show("Export failed: ${e.message ?: "could not write the file"}", NoticeKind.Error)
+            }
+        }
+    }
+    val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val text = buildLibraryBackup(podcasts, allEpisodes)
+                withContext(Dispatchers.IO) { writeToUri(uri, text) }
+                Notices.show("Library backup exported", NoticeKind.Success)
+            } catch (e: Exception) {
+                Notices.show("Export failed: ${e.message ?: "could not write the file"}", NoticeKind.Error)
+            }
+        }
+    }
+    val importOpmlLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val subscriptions = parseOpml(readFromUri(uri))
+                if (subscriptions.isEmpty()) {
+                    Notices.show("No subscriptions found in that file", NoticeKind.Info)
+                } else {
+                    var imported = 0
+                    var failed = 0
+                    for (subscription in subscriptions) {
+                        try {
+                            DefaultSubscription.subscribeFeed(subscription.feedUrl, dao)
+                            imported++
+                        } catch (e: Exception) {
+                            failed++
+                            AppLog.w("MainActivity", "Could not import ${subscription.feedUrl}", e)
+                        }
+                    }
+                    Notices.show(
+                        "Imported $imported subscription${if (imported == 1) "" else "s"}${if (failed > 0) ", $failed failed" else ""}",
+                        if (failed > 0) NoticeKind.Error else NoticeKind.Success
+                    )
+                }
+            } catch (e: Exception) {
+                Notices.show("Import failed: ${e.message ?: "could not read the file"}", NoticeKind.Error)
+            }
+        }
+    }
+    val restoreBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val backup = parseLibraryBackup(readFromUri(uri))
+                if (backup == null) {
+                    Notices.show("That file is not an Unsplice backup", NoticeKind.Error)
+                } else {
+                    var feeds = 0
+                    for (saved in backup.podcasts) {
+                        try {
+                            DefaultSubscription.subscribeFeed(saved.feedUrl, dao)
+                            feeds++
+                        } catch (e: Exception) {
+                            AppLog.w("MainActivity", "Could not restore ${saved.feedUrl}", e)
+                        }
+                    }
+                    val restoredPodcasts = dao.observePodcasts().first()
+                    val restoredEpisodes = dao.observeAllEpisodes().first()
+                    val updates = matchBackupEpisodes(backup, restoredPodcasts, restoredEpisodes)
+                    for (episode in updates) dao.saveEpisode(episode)
+                    Notices.show(
+                        "Restored ${updates.size} episode${if (updates.size == 1) "" else "s"} from $feeds show${if (feeds == 1) "" else "s"}",
+                        if (feeds == 0) NoticeKind.Error else NoticeKind.Success
+                    )
+                }
+            } catch (e: Exception) {
+                Notices.show("Restore failed: ${e.message ?: "could not read the file"}", NoticeKind.Error)
+            }
+        }
+    }
 
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf(emptyList<PodcastSearchResult>()) }
@@ -748,6 +839,10 @@ private fun UnspliceApp() {
                 autoDownloadLimit = next
                 effectsPrefs.edit { putInt(AUTO_DOWNLOAD_LIMIT_KEY, next) }
             },
+            onExportSubscriptions = { exportOpmlLauncher.launch("unsplice-subscriptions.opml") },
+            onImportSubscriptions = { importOpmlLauncher.launch(arrayOf("*/*")) },
+            onExportBackup = { exportBackupLauncher.launch("unsplice-backup.json") },
+            onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("*/*")) },
             onClearPodcastStorage = { usage ->
                 scope.launch {
                     val eps = dao.episodesForPodcast(usage.podcastId)
