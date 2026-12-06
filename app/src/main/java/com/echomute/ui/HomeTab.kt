@@ -83,7 +83,7 @@ import androidx.compose.ui.unit.dp
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-internal fun LibraryTab(
+internal fun HomeTab(
     version: String?,
     podcasts: List<Podcast>,
     unplayedCounts: Map<String, Int>,

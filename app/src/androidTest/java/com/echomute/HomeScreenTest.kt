@@ -8,7 +8,7 @@ import androidx.compose.ui.test.performClick
 import org.junit.Rule
 import org.junit.Test
 
-class LibraryScreenTest {
+class HomeScreenTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun libraryListAndGridShowVersionAndLatestMetadata() {
@@ -18,7 +18,7 @@ class LibraryScreenTest {
         )
         compose.setContent {
             UnspliceTheme {
-                LibraryTab(
+                HomeTab(
                     version = "0.18.0",
                     podcasts = podcasts,
                     unplayedCounts = mapOf("p1" to 3),
@@ -44,7 +44,7 @@ class LibraryScreenTest {
     @Test fun libraryGridRendersShowsAndEmptyStatePromptsDiscover() {
         compose.setContent {
             UnspliceTheme {
-                LibraryTab(
+                HomeTab(
                     version = "0.18.0",
                     podcasts = emptyList(),
                     unplayedCounts = emptyMap(),

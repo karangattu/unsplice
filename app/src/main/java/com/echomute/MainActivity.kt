@@ -14,25 +14,18 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,17 +35,11 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -70,7 +57,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -85,7 +71,6 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -108,105 +93,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Where the app is right now. [depth] orders screens so a deeper one slides in over a shallower one. */
-private sealed interface Screen {
-    val depth: Int
-    data object Home : Screen { override val depth = 0 }
-    data object Discover : Screen { override val depth = 1 }
-    data object UpNext : Screen { override val depth = 2 }
-    data class Show(val podcastId: String) : Screen { override val depth = 3 }
-}
-
-/**
- * Tabs drift in from the direction of travel. A show pushes in from the right over the library,
- * and slides away to the right again when the user goes back.
- */
-private fun screenTransition(initial: Screen, target: Screen): ContentTransform {
-    if (initial is Screen.Show || target is Screen.Show) {
-        return if (target is Screen.Show) {
-            slideInHorizontally(tween(UnspliceMotion.Slow, easing = UnspliceMotion.Settle)) { it }
-                .togetherWith(
-                    slideOutHorizontally(tween(UnspliceMotion.Slow, easing = UnspliceMotion.Leave)) { -it / 4 } +
-                        fadeOut(tween(UnspliceMotion.Slow))
-                )
-                .apply { targetContentZIndex = 1f }
-        } else {
-            (slideInHorizontally(tween(UnspliceMotion.Slow, easing = UnspliceMotion.Settle)) { -it / 4 } + fadeIn(tween(UnspliceMotion.Quick)))
-                .togetherWith(slideOutHorizontally(tween(UnspliceMotion.Slow, easing = UnspliceMotion.Leave)) { it })
-                .apply { targetContentZIndex = -1f }
-        }
-    }
-    val direction = if (target.depth >= initial.depth) 1 else -1
-    return (slideInHorizontally(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle)) { direction * it / 12 } +
-        fadeIn(tween(UnspliceMotion.Quick)))
-        .togetherWith(
-            slideOutHorizontally(tween(UnspliceMotion.Quick, easing = UnspliceMotion.Leave)) { -direction * it / 12 } +
-                fadeOut(tween(UnspliceMotion.Quick))
-        )
-}
-
 /** What the mini player shows. Kept around so it can animate out with its text still on screen. */
 private data class MiniPlayerLabels(val title: String, val artist: String, val artworkUrl: String?)
-
-@Composable
-private fun NavDestinationIcon(destination: String, icon: ImageVector, upcomingCount: Int) {
-    if (destination == "Up Next") {
-        BadgedBox(
-            badge = {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = upcomingCount > 0,
-                    enter = scaleIn(UnspliceMotion.pop()) + fadeIn(tween(UnspliceMotion.Quick)),
-                    exit = scaleOut(tween(UnspliceMotion.Quick)) + fadeOut(tween(UnspliceMotion.Quick))
-                ) {
-                    Badge(containerColor = UnspliceMint, contentColor = UnspliceOnMint) {
-                        RollingCountText(
-                            count = upcomingCount,
-                            style = MaterialTheme.typography.labelSmall.tabular(),
-                            color = UnspliceOnMint
-                        )
-                    }
-                }
-            }
-        ) {
-            Icon(icon, contentDescription = null)
-        }
-    } else {
-        Icon(icon, contentDescription = null)
-    }
-}
-
-@Composable
-private fun MainNavigationRail(
-    modifier: Modifier = Modifier,
-    currentTab: String,
-    upcomingCount: Int,
-    onSelect: (String) -> Unit
-) {
-    NavigationRail(modifier = modifier, containerColor = UnspliceSurface) {
-        Spacer(Modifier.weight(1f))
-        listOf(
-            Triple("Home", Icons.Filled.LibraryMusic, "Home"),
-            Triple("Discover", Icons.Filled.Search, "Discover"),
-            Triple("Up Next", Icons.AutoMirrored.Filled.QueueMusic, "Up Next")
-        ).forEach { (label, icon, destination) ->
-            val isSelected = currentTab == destination
-            NavigationRailItem(
-                selected = isSelected,
-                onClick = { onSelect(destination) },
-                icon = { NavDestinationIcon(destination, icon, upcomingCount) },
-                label = { Text(label, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal) },
-                colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = UnspliceMint,
-                    selectedTextColor = UnspliceMint,
-                    indicatorColor = UnspliceMint.copy(alpha = 0.14f),
-                    unselectedIconColor = UnspliceMuted,
-                    unselectedTextColor = UnspliceMuted
-                )
-            )
-        }
-        Spacer(Modifier.weight(1f))
-    }
-}
 
 @Composable
 private fun UnspliceApp() {
@@ -1140,7 +1028,7 @@ private fun UnspliceApp() {
                         )
                     }
                     Screen.Home -> {
-                        LibraryTab(
+                        HomeTab(
                             version = appVersion,
                             podcasts = podcasts,
                             unplayedCounts = unplayedCounts,
@@ -1183,7 +1071,7 @@ private fun UnspliceApp() {
                         if (wideLayout) {
                             Row(Modifier.fillMaxSize()) {
                                 Box(Modifier.weight(0.85f).fillMaxHeight()) {
-                                    LibraryTab(
+                                    HomeTab(
                                         version = appVersion,
                                         podcasts = podcasts,
                                         unplayedCounts = unplayedCounts,
@@ -1395,121 +1283,6 @@ private fun UnspliceApp() {
         )
         }
     }
-}
-
-/**
- * A podcast's episodes with their own filter, search, refresh and expansion state. Keeping that
- * state here, rather than in the app root, lets the screen keep rendering while it animates away.
- */
-@Composable
-private fun ShowDetailRoute(
-    podcast: Podcast,
-    dao: LibraryDao,
-    unplayedCount: Int,
-    oldestFirst: Boolean,
-    activeProgressMap: Map<String, EpisodeProgress>,
-    filesDir: File,
-    onBack: () -> Unit,
-    onToggleSort: () -> Unit,
-    onPlayEpisode: (Episode, Podcast) -> Unit,
-    onPlayNext: (Episode, Podcast) -> Unit,
-    onAddToQueue: (Episode, Podcast) -> Unit,
-    onSeekTimestamp: (Episode, Podcast, Long) -> Unit,
-    onScanAgain: (Episode) -> Unit,
-    onDownloadEpisode: (Episode) -> Unit,
-    onCancelEpisode: (Episode) -> Unit,
-    onDeleteDownload: (Episode) -> Unit,
-    onToggleFinished: (Episode) -> Unit,
-    onToggleStar: (Episode) -> Unit,
-    onKeepSegment: (AdSegment) -> Unit,
-    onOpenTranscript: (Episode) -> Unit,
-    onRequestRemovePodcast: (Podcast) -> Unit,
-    onArchiveEpisode: (Episode) -> Unit,
-    onArchivePlayedEpisodes: (String, List<Episode>) -> Unit,
-    onRestoreEpisode: (Episode) -> Unit,
-    onRequestDeleteEpisode: (Episode) -> Unit
-) {
-    val episodes by remember(podcast.id) { dao.observeEpisodes(podcast.id) }.collectAsState(initial = emptyList())
-    val podcastSegments by remember(podcast.id) { dao.observePodcastSegments(podcast.id) }.collectAsState(initial = emptyList())
-    val segmentsByEpisode = remember(podcastSegments) { podcastSegments.groupBy { it.episodeId } }
-    var podcastSettingsOpen by rememberSaveable { mutableStateOf(false) }
-    var episodeFilter by rememberSaveable { mutableStateOf("All") }
-    var episodeQuery by rememberSaveable { mutableStateOf("") }
-    var episodeSearchOpen by rememberSaveable { mutableStateOf(false) }
-    var expandedSegmentEpisodes by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    var expandedNotesEpisodes by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    val expandedSegmentSet = remember(expandedSegmentEpisodes) { expandedSegmentEpisodes.toSet() }
-    val expandedNotesSet = remember(expandedNotesEpisodes) { expandedNotesEpisodes.toSet() }
-    var refreshing by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val visibleEpisodes = remember(episodes, episodeQuery, episodeFilter, oldestFirst) {
-        filterEpisodes(episodes, episodeQuery, episodeFilter, oldestFirst)
-    }
-    ShowDetailScreen(
-        podcast = podcast,
-        episodes = episodes,
-        visibleEpisodes = visibleEpisodes,
-        unplayedCount = unplayedCount,
-        segmentsByEpisode = segmentsByEpisode,
-        activeProgressMap = activeProgressMap,
-        filesDir = filesDir,
-        refreshing = refreshing,
-        podcastSettingsOpen = podcastSettingsOpen,
-        episodeFilter = episodeFilter,
-        episodeQuery = episodeQuery,
-        episodeSearchOpen = episodeSearchOpen,
-        oldestFirst = oldestFirst,
-        expandedSegmentSet = expandedSegmentSet,
-        expandedNotesSet = expandedNotesSet,
-        onBack = onBack,
-        onRefresh = {
-            scope.launch {
-                refreshing = true
-                val known = dao.episodesForPodcast(podcast.id).map { it.id }.toSet()
-                try {
-                    DefaultSubscription.subscribeFeed(podcast.feedUrl, dao)
-                    val fresh = dao.episodesForPodcast(podcast.id).count { it.id !in known }
-                    Notices.show(if (fresh > 0) "$fresh new episode${if (fresh == 1) "" else "s"}" else "Episodes are up to date", NoticeKind.Success)
-                } catch (e: Exception) {
-                    Notices.show(e.message ?: "Could not refresh the feed", NoticeKind.Error)
-                } finally {
-                    refreshing = false
-                }
-            }
-        },
-        onTogglePodcastSettings = { podcastSettingsOpen = !podcastSettingsOpen },
-        onUpdatePodcast = { updated -> scope.launch { dao.savePodcast(updated) } },
-        onRequestRemovePodcast = { onRequestRemovePodcast(podcast) },
-        onFilterChange = { episodeFilter = it },
-        onToggleSearch = {
-            episodeSearchOpen = !episodeSearchOpen
-            if (!episodeSearchOpen) episodeQuery = ""
-        },
-        onQueryChange = { episodeQuery = it },
-        onToggleSort = onToggleSort,
-        onToggleNotes = { id ->
-            expandedNotesEpisodes = if (id in expandedNotesSet) expandedNotesEpisodes - id else expandedNotesEpisodes + id
-        },
-        onToggleSegments = { id ->
-            expandedSegmentEpisodes = if (id in expandedSegmentSet) expandedSegmentEpisodes - id else expandedSegmentEpisodes + id
-        },
-        onToggleStar = onToggleStar,
-        onSeekTimestamp = { ep, ms -> onSeekTimestamp(ep, podcast, ms) },
-        onKeepSegment = onKeepSegment,
-        onScanAgain = onScanAgain,
-        onOpenTranscript = onOpenTranscript,
-        onPlayEpisode = { ep -> onPlayEpisode(ep, podcast) },
-        onPlayNext = { ep -> onPlayNext(ep, podcast) },
-        onDownloadEpisode = onDownloadEpisode,
-        onCancelEpisode = onCancelEpisode,
-        onAddToQueue = { ep -> onAddToQueue(ep, podcast) },
-        onDeleteDownload = onDeleteDownload,
-        onToggleFinished = onToggleFinished,
-        onArchiveEpisode = onArchiveEpisode,
-        onArchivePlayedEpisodes = { onArchivePlayedEpisodes(podcast.id, episodes) },
-        onRestoreEpisode = onRestoreEpisode,
-        onRequestDeleteEpisode = onRequestDeleteEpisode
-    )
 }
 
 private suspend fun enqueueEpisode(context: android.content.Context, dao: LibraryDao, episode: Episode, announce: Boolean = false) {
