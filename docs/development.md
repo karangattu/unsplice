@@ -38,7 +38,7 @@ Nothing in RSS says where the ads are, so coverage depends on the host:
 - **Host-read ads baked into the audio**: identical across listeners, but unique per episode, so neither markers nor repeats catch them. Chapters catch them when the publisher labels them.
 - **The `repeat` detector** ignores the first three minutes, needs at least 15 s of matching audio, and treats any repeated audio as an ad, so recurring segments such as a long outro are flagged and a one-off ad never is.
 
-To build, install Android SDK 35, NDK 27.1.12297006, CMake 3.22.1, and a Java 17 or newer JDK. Set `ANDROID_HOME` to the Android SDK directory, then run the tests and build:
+To build, install Android SDK 36, NDK 27.1.12297006, CMake 3.22.1, and a JDK 17 (the build pins a Java 17 toolchain, so a newer launcher JDK no longer changes compilation). Set `ANDROID_HOME` to the Android SDK directory, then run the tests and build:
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
@@ -69,5 +69,7 @@ git push origin v0.1.0
 ```
 
 Use `vMAJOR.MINOR.PATCH`, with major at most 99 and minor and patch at most 999. Use increasing version numbers so Android can install an update. The tag supplies both the APK version and its filename; the release also includes a SHA-256 checksum. The workflow runs tests before publishing.
+
+Release builds are minified and resource-shrunk with R8 using `app/proguard-rules.pro`; keep that file in mind when adding reflection-based libraries.
 
 The workflow signs with the repository's `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` secrets. Keep a secure backup of the release keystore and its password: losing them prevents future APKs from updating existing installations. The release signing key differs from the local debug key, so installing a release over an existing debug build requires uninstalling the debug build first, which removes its app data.
