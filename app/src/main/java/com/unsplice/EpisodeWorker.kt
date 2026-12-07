@@ -19,21 +19,24 @@ import kotlinx.coroutines.launch
 fun shouldDeferAnalysis(charging: Boolean, audioPlaying: Boolean) = !charging && audioPlaying
 
 class EpisodeWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
-    override suspend fun doWork(): Result {
-        val episodeId = inputData.getString("episodeId") ?: run {
-            AppLog.w("EpisodeWorker", "Download work started without an episode id")
-            return Result.failure()
-        }
-        val manager = applicationContext.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel("downloads", "Podcast downloads", NotificationManager.IMPORTANCE_LOW))
+    private val episodeId: String? get() = inputData.getString("episodeId")
+
+    private fun ensureChannel() {
+        applicationContext.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel("downloads", "Podcast downloads", NotificationManager.IMPORTANCE_LOW))
+    }
+
+    /** The ongoing notification shown while an episode downloads and is scanned. */
+    private fun foregroundInfo(title: String, progress: EpisodeProgress): ForegroundInfo {
+        ensureChannel()
         val openApp = PendingIntent.getActivity(
             applicationContext, 0,
             Intent(applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val cancelWork = WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)
-        fun notification(title: String, progress: EpisodeProgress) = ForegroundInfo(
-            episodeId.hashCode(),
+        return ForegroundInfo(
+            episodeId?.hashCode() ?: 0,
             NotificationCompat.Builder(applicationContext, "downloads")
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(title)
@@ -46,7 +49,18 @@ class EpisodeWorker(context: Context, parameters: WorkerParameters) : CoroutineW
                 .setOngoing(true).build(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         )
-        setForeground(notification("Preparing podcast", EpisodeProgress("Getting episode ready")))
+    }
+
+    /** Expedited work asks for this before [doWork] runs, so it must not depend on the database. */
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        foregroundInfo("Preparing podcast", EpisodeProgress("Getting episode ready"))
+
+    override suspend fun doWork(): Result {
+        val episodeId = episodeId ?: run {
+            AppLog.w("EpisodeWorker", "Download work started without an episode id")
+            return Result.failure()
+        }
+        setForeground(foregroundInfo("Preparing podcast", EpisodeProgress("Getting episode ready")))
         return try {
             val dao = LibraryDatabase.get(applicationContext).library()
             val title = dao.episode(episodeId)?.title?.takeIf { it.isNotBlank() } ?: "Preparing podcast"
@@ -54,7 +68,7 @@ class EpisodeWorker(context: Context, parameters: WorkerParameters) : CoroutineW
                 val observer = launch {
                     try {
                         EpisodeProgressTracker.observe(episodeId).collect { progress ->
-                            if (progress != null) setForeground(notification(title, progress))
+                            if (progress != null) setForeground(foregroundInfo(title, progress))
                         }
                     } catch (e: CancellationException) {
                         throw e
