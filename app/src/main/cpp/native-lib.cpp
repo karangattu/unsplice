@@ -3,7 +3,7 @@
 #include <fstream>
 #include <vector>
 
-extern "C" JNIEXPORT jlongArray JNICALL Java_com_echomute_NativeFingerprint_generateFingerprints(JNIEnv* env, jobject, jstring path) {
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_unsplice_NativeFingerprint_generateFingerprints(JNIEnv* env, jobject, jstring path) {
     const char* name = env->GetStringUTFChars(path, nullptr);
     std::ifstream file(name, std::ios::binary | std::ios::ate);
     if (!file) {
@@ -31,7 +31,7 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_echomute_NativeFingerprint_gene
     return result;
 }
 
-extern "C" JNIEXPORT jlongArray JNICALL Java_com_echomute_NativeFingerprint_generateFingerprintsFromBytes(JNIEnv* env, jobject, jbyteArray bytesArray, jint length) {
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_unsplice_NativeFingerprint_generateFingerprintsFromBytes(JNIEnv* env, jobject, jbyteArray bytesArray, jint length) {
     if (!bytesArray || length <= 0) return env->NewLongArray(0);
     jsize arrayLen = env->GetArrayLength(bytesArray);
     if (length > arrayLen) return env->NewLongArray(0);
@@ -54,21 +54,21 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_echomute_NativeFingerprint_gene
     return result;
 }
 
-extern "C" JNIEXPORT jlong JNICALL Java_com_echomute_NativeFingerprint_createAnalyzer(
+extern "C" JNIEXPORT jlong JNICALL Java_com_unsplice_NativeFingerprint_createAnalyzer(
     JNIEnv*, jobject, jint sampleRate, jint channels, jint targetRate, jint envelopeRate, jboolean enableFingerprint
 ) {
     auto* analyzer = new StreamingAudioAnalyzer(sampleRate, channels, targetRate, envelopeRate, enableFingerprint == JNI_TRUE);
     return reinterpret_cast<jlong>(analyzer);
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_echomute_NativeFingerprint_configureAnalyzer(
+extern "C" JNIEXPORT void JNICALL Java_com_unsplice_NativeFingerprint_configureAnalyzer(
     JNIEnv*, jobject, jlong handle, jint sampleRate, jint channels
 ) {
     if (!handle) return;
     reinterpret_cast<StreamingAudioAnalyzer*>(handle)->configure(sampleRate, channels);
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_echomute_NativeFingerprint_feedPcmBuffer(
+extern "C" JNIEXPORT void JNICALL Java_com_unsplice_NativeFingerprint_feedPcmBuffer(
     JNIEnv* env, jobject, jlong handle, jobject buffer, jint offset, jint size
 ) {
     if (!handle || !buffer || size <= 0 || offset < 0) return;
@@ -79,7 +79,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_echomute_NativeFingerprint_feedPcmBuf
     reinterpret_cast<StreamingAudioAnalyzer*>(handle)->feedPcmBytes(base + offset, static_cast<size_t>(size));
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_echomute_NativeFingerprint_feedPcmBytes(
+extern "C" JNIEXPORT void JNICALL Java_com_unsplice_NativeFingerprint_feedPcmBytes(
     JNIEnv* env, jobject, jlong handle, jbyteArray bytesArray, jint offset, jint size
 ) {
     if (!handle || !bytesArray || size <= 0 || offset < 0) return;
@@ -94,7 +94,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_echomute_NativeFingerprint_feedPcmByt
     env->ReleaseByteArrayElements(bytesArray, data, JNI_ABORT);
 }
 
-extern "C" JNIEXPORT jlongArray JNICALL Java_com_echomute_NativeFingerprint_finishAnalyzer(JNIEnv* env, jobject, jlong handle) {
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_unsplice_NativeFingerprint_finishAnalyzer(JNIEnv* env, jobject, jlong handle) {
     if (!handle) return env->NewLongArray(0);
     auto* analyzer = reinterpret_cast<StreamingAudioAnalyzer*>(handle);
     analyzer->finish();
@@ -106,7 +106,7 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_echomute_NativeFingerprint_fini
     return result;
 }
 
-extern "C" JNIEXPORT jintArray JNICALL Java_com_echomute_NativeFingerprint_analyzerEnvelope(JNIEnv* env, jobject, jlong handle) {
+extern "C" JNIEXPORT jintArray JNICALL Java_com_unsplice_NativeFingerprint_analyzerEnvelope(JNIEnv* env, jobject, jlong handle) {
     if (!handle) return env->NewIntArray(0);
     auto* analyzer = reinterpret_cast<StreamingAudioAnalyzer*>(handle);
     const auto& ev = analyzer->envelope();
@@ -117,6 +117,6 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_echomute_NativeFingerprint_analy
     return result;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_echomute_NativeFingerprint_destroyAnalyzer(JNIEnv*, jobject, jlong handle) {
+extern "C" JNIEXPORT void JNICALL Java_com_unsplice_NativeFingerprint_destroyAnalyzer(JNIEnv*, jobject, jlong handle) {
     delete reinterpret_cast<StreamingAudioAnalyzer*>(handle);
 }

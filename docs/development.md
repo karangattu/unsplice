@@ -47,8 +47,8 @@ To build, install Android SDK 36, NDK 27.1.12297006, CMake 3.22.1, and a JDK 17 
 To run the host native smoke test with a C++17 compiler:
 
 ```sh
-clang++ -O2 -std=c++17 tests/fingerprint_test.cpp app/src/main/cpp/fingerprint.cpp -o /tmp/echomute-fingerprint-test
-/tmp/echomute-fingerprint-test
+clang++ -O2 -std=c++17 tests/fingerprint_test.cpp app/src/main/cpp/fingerprint.cpp -o /tmp/unsplice-fingerprint-test
+/tmp/unsplice-fingerprint-test
 ```
 
 ## Install on an Android phone or tablet
