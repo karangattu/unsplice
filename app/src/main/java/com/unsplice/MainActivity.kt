@@ -109,7 +109,7 @@ private fun UnspliceApp() {
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         val episodeId = pendingDownloadId
         pendingDownloadId = null
-        if (episodeId != null) scope.launch { dao.episode(episodeId)?.let { enqueueEpisode(context, dao, it, announce = true) } }
+        if (episodeId != null) scope.launch { dao.episode(episodeId)?.let { enqueueEpisode(context, dao, it, announce = true, expedite = true) } }
     }
 
     fun startDownload(episode: Episode) {
@@ -117,7 +117,7 @@ private fun UnspliceApp() {
             pendingDownloadId = episode.id
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            scope.launch { enqueueEpisode(context, dao, episode, announce = true) }
+            scope.launch { enqueueEpisode(context, dao, episode, announce = true, expedite = true) }
         }
     }
 
@@ -201,11 +201,11 @@ private fun UnspliceApp() {
     /** Makes sure the episode is downloaded and scanned in the background; [announce] reports the result as a notice. */
     fun prepareForPlayback(episode: Episode, announce: Boolean = false) {
         if (episode.status !in listOf("DOWNLOADING", "QUEUED", "PROCESSING", "READY")) {
-            scope.launch { enqueueEpisode(context, dao, episode, announce = announce) }
+            scope.launch { enqueueEpisode(context, dao, episode, announce = announce, expedite = announce) }
         } else if (episode.status == "READY") {
             scope.launch {
                 if (dao.segments(episode.id).isEmpty() && (omnyClip(episode.audioUrl) != null || art19ClipUrl(episode.audioUrl) != null)) {
-                    enqueueEpisode(context, dao, episode, announce = announce)
+                    enqueueEpisode(context, dao, episode, announce = announce, expedite = announce)
                 }
             }
         }
@@ -1225,11 +1225,22 @@ private fun UnspliceApp() {
     }
 }
 
-private suspend fun enqueueEpisode(context: android.content.Context, dao: LibraryDao, episode: Episode, announce: Boolean = false) {
+private suspend fun enqueueEpisode(
+    context: android.content.Context,
+    dao: LibraryDao,
+    episode: Episode,
+    announce: Boolean = false,
+    expedite: Boolean = false
+) {
     dao.deleteSegments(episode.id)
     dao.saveEpisode(episode.copy(status = "QUEUED", error = null))
     val builder = OneTimeWorkRequestBuilder<EpisodeWorker>()
         .setInputData(workDataOf("episodeId" to episode.id, EpisodeWorker.ANNOUNCE to announce))
+    if (expedite) {
+        // Start right away for something the listener asked for; fall back to normal scheduling
+        // when the app has used up its expedited quota.
+        builder.setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+    }
     if (wifiOnlyDownloadsEnabled(context.getSharedPreferences("audio_effects", android.content.Context.MODE_PRIVATE))) {
         builder.setConstraints(
             androidx.work.Constraints.Builder()
