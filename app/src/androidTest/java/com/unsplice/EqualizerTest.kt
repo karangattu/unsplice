@@ -5,7 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -13,7 +13,7 @@ import org.junit.Test
 class EqualizerTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun barsBounceWhilePlayingAndCollapseWhenPaused() {
+    @Test fun barsStayStillWhilePlayingAndCollapseWhenPaused() {
         compose.mainClock.autoAdvance = false
         var playing by mutableStateOf(true)
         compose.setContent { PlayingEqualizer(playing = playing) }
@@ -26,7 +26,7 @@ class EqualizerTest {
         val firstHeights = barHeights()
         assertTrue(firstHeights.all { it > 0 })
         compose.mainClock.advanceTimeBy(160)
-        assertNotEquals(firstHeights, barHeights())
+        assertEquals(firstHeights, barHeights())
 
         compose.runOnIdle { playing = false }
         compose.mainClock.advanceTimeBy(250)

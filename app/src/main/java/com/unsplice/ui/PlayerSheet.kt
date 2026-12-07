@@ -103,7 +103,7 @@ internal fun MiniPlayerBar(
     artistName: String,
     artworkUrl: String?,
     playing: Boolean,
-    position: Long,
+    readPosition: () -> Long,
     duration: Long,
     segments: List<AdSegment>,
     autoSkip: Boolean,
@@ -171,7 +171,7 @@ internal fun MiniPlayerBar(
                     )
                     if (currentAd != null) {
                         Text(
-                            formatAdRemainingLabel(currentAd, position),
+                            formatAdRemainingLabel(currentAd, readPosition()),
                             style = MaterialTheme.typography.labelSmall.tabular(),
                             color = UnspliceAmber,
                             fontWeight = FontWeight.SemiBold,
@@ -219,7 +219,7 @@ internal fun MiniPlayerBar(
             val progressBottom by animateDpAsState(if (adToolsVisible) 6.dp else 4.dp, tween(UnspliceMotion.Standard), label = "miniProgressInset")
             if (duration > 0) {
                 Box(Modifier.padding(horizontal = 12.dp).padding(bottom = progressBottom)) {
-                    MiniPlaybackProgress(position, duration, segments, autoSkip, highlightSkip = showUndoSkip)
+                    MiniPlaybackProgress(readPosition, duration, segments, autoSkip, highlightSkip = showUndoSkip)
                 }
             }
             // "Skip ad" and "Undo skip" slide open under the controls instead of jumping into place.
@@ -276,7 +276,7 @@ internal fun NowPlayingSheet(
     artistName: String,
     artworkUrl: String?,
     playing: Boolean,
-    position: Long,
+    readPosition: () -> Long,
     duration: Long,
     speed: Float,
     trimSilence: Boolean,
@@ -322,6 +322,7 @@ internal fun NowPlayingSheet(
         enter = slideInVertically(tween(UnspliceMotion.Slow, easing = UnspliceMotion.Settle)) { it } + fadeIn(tween(UnspliceMotion.Quick)),
         exit = slideOutVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Leave)) { it }
     ) {
+        val position = readPosition()
         val sheetVisibilityScope = this
         BackHandler(enabled = visible, onBack = onCollapse)
         // The sheet follows the finger while it is dragged down, then springs back unless it was

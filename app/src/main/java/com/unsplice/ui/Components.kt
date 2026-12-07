@@ -8,10 +8,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -100,8 +98,6 @@ import androidx.core.view.WindowCompat
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -232,13 +228,7 @@ internal fun PlaybackProgress(
     if (duration <= 0) return
     var scrubPosition by remember(duration) { mutableStateOf<Long?>(null) }
     val shownPosition = scrubPosition ?: position
-    val glideMillis by animateFloatAsState(
-        targetValue = shownPosition.toFloat(),
-        animationSpec = if (scrubPosition != null) snap() else tween(UnspliceMotion.Standard, easing = LinearEasing),
-        label = "playbackPosition"
-    )
-    val glidePosition = glideMillis.toLong()
-    val fraction = (glidePosition.toFloat() / duration).coerceIn(0f, 1f)
+    val fraction = (shownPosition.toFloat() / duration).coerceIn(0f, 1f)
     val skipPulse = remember { Animatable(0f) }
     LaunchedEffect(highlightSkip) {
         if (highlightSkip) {
@@ -319,7 +309,7 @@ internal fun PlaybackProgress(
                 }
             }
             Slider(
-                value = glidePosition.toFloat().coerceIn(0f, duration.toFloat()),
+                value = shownPosition.toFloat().coerceIn(0f, duration.toFloat()),
                 onValueChange = { scrubPosition = it.toLong() },
                 onValueChangeFinished = {
                     scrubPosition?.let(onSeek)
@@ -340,7 +330,7 @@ internal fun PlaybackProgress(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                formatTime(glidePosition),
+                formatTime(shownPosition),
                 style = MaterialTheme.typography.labelSmall.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -355,18 +345,13 @@ internal fun PlaybackProgress(
 
 @Composable
 internal fun MiniPlaybackProgress(
-    position: Long,
+    readPosition: () -> Long,
     duration: Long,
     segments: List<AdSegment>,
     autoSkip: Boolean = true,
     highlightSkip: Boolean = false
 ) {
     if (duration <= 0) return
-    val glideMillis by animateFloatAsState(
-        targetValue = position.toFloat(),
-        animationSpec = tween(UnspliceMotion.Standard, easing = LinearEasing),
-        label = "miniPosition"
-    )
     val skipPulse = remember { Animatable(0f) }
     LaunchedEffect(highlightSkip) {
         if (highlightSkip) {
@@ -375,9 +360,8 @@ internal fun MiniPlaybackProgress(
             skipPulse.animateTo(0f, tween(480, easing = UnspliceMotion.Leave))
         }
     }
-    val glidingPosition = glideMillis.toLong()
-    val fraction = (glidingPosition.toFloat() / duration).coerceIn(0f, 1f)
     Canvas(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).clearAndSetSemantics { }) {
+        val fraction = (readPosition().toFloat() / duration).coerceIn(0f, 1f)
         val y = size.height / 2
         drawLine(UnspliceTrack, Offset(0f, y), Offset(size.width, y), size.height, StrokeCap.Round)
         if (fraction > 0) drawLine(UnspliceMint, Offset(0f, y), Offset(size.width * fraction, y), size.height, StrokeCap.Round)
@@ -403,45 +387,18 @@ internal fun MiniPlaybackProgress(
 
 @Composable
 internal fun PlayingEqualizer(playing: Boolean, modifier: Modifier = Modifier) {
-    val bars = listOf(
-        remember { Animatable(0f) },
-        remember { Animatable(0f) },
-        remember { Animatable(0f) }
-    )
-    LaunchedEffect(playing) {
-        if (!playing) {
-            bars.forEach { bar -> launch { bar.animateTo(0f, tween(180)) } }
-            return@LaunchedEffect
-        }
-        val motions = listOf(
-            Triple(0.25f, 1f, 440),
-            Triple(0.9f, 0.32f, 620),
-            Triple(0.4f, 0.85f, 520)
-        )
-        bars.forEachIndexed { index, bar ->
-            launch {
-                val (low, high, cycleMs) = motions[index]
-                var next = high
-                while (isActive) {
-                    bar.animateTo(next, tween(cycleMs / 2, easing = FastOutSlowInEasing))
-                    next = if (next == high) low else high
-                }
-            }
-        }
-    }
-    val barColor by animateColorAsState(if (playing) UnspliceMint else UnspliceSlate, tween(UnspliceMotion.Quick), label = "equalizerColor")
     Row(
         modifier = modifier.height(18.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        bars.forEachIndexed { index, bar ->
+        listOf(9.dp, 14.dp, 7.dp).forEachIndexed { index, height ->
             Box(
                 Modifier
                     .width(3.dp)
-                    .height(14.dp * bar.value.coerceIn(0f, 1f))
+                    .height(if (playing) height else 0.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(barColor)
+                    .background(UnspliceMint)
                     .testTag("equalizer-bar-$index")
             )
         }

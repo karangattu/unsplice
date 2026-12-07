@@ -49,6 +49,17 @@ class PlaybackProgressTest {
         compose.runOnIdle { assertTrue("Release should seek to the selected position", seek > 40_000L) }
     }
 
+    @Test fun positionUpdatesReachTheSliderWithoutAnAnimation() {
+        compose.mainClock.autoAdvance = false
+        var position by mutableLongStateOf(30_000L)
+        compose.setContent { PlaybackProgress(position, 120_000L, emptyList()) {} }
+        val slider = compose.onNodeWithContentDescription("Playback position")
+
+        compose.runOnIdle { position = 42_000L }
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(42_000f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current)
+    }
+
     @Test fun showsActiveChapterAndRendersMiniProgress() {
         val segments = listOf(
             AdSegment(1, "e1", 10_000L, 40_000L, "Sponsor", 0.9f),
@@ -57,7 +68,7 @@ class PlaybackProgressTest {
         val chapters = listOf(Chapter(0L, 50_000L, "Opening Segment"), Chapter(50_000L, 120_000L, "Deep Dive"))
         compose.setContent {
             PlaybackProgress(30_000L, 120_000L, segments, chapters) {}
-            MiniPlaybackProgress(30_000L, 120_000L, segments)
+            MiniPlaybackProgress({ 30_000L }, 120_000L, segments)
         }
         compose.onNodeWithText("Opening Segment").assertExists()
     }

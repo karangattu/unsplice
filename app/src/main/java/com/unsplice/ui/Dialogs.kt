@@ -68,7 +68,7 @@ import androidx.compose.ui.unit.sp
 internal fun TranscriptDialog(
     episodeTitle: String,
     lines: List<TranscriptLine>,
-    currentPositionMs: Long,
+    readPosition: () -> Long,
     onSeek: (Long) -> Unit,
     onMarkAd: (TranscriptLine) -> Unit,
     onDismiss: () -> Unit
@@ -81,6 +81,7 @@ internal fun TranscriptDialog(
         containerColor = UnspliceSurface,
         contentColor = UnspliceIvory
     ) {
+        val currentPositionMs = readPosition()
         DarkSheetSystemBars()
         Column(
             Modifier

@@ -49,12 +49,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -153,7 +155,7 @@ private fun UnspliceApp() {
     }
 
     val controller by playback.controller.collectAsState()
-    val position by playback.position.collectAsState()
+    val position = playback.position.collectAsState()
     val duration by playback.duration.collectAsState()
     val playing by playback.playing.collectAsState()
     val currentId by playback.currentId.collectAsState()
@@ -523,8 +525,9 @@ private fun UnspliceApp() {
     }
 
     fun skipAdSegment(ad: AdSegment) {
-        ListeningStatsStore.recordAdSkipped(statsPrefs, (ad.endMs - position).coerceAtLeast(0L))
-        controller?.seekTo(ad.endMs)
+        val player = controller ?: return
+        ListeningStatsStore.recordAdSkipped(statsPrefs, (ad.endMs - player.currentPosition).coerceAtLeast(0L))
+        player.seekTo(ad.endMs)
     }
 
     fun undoLastSkip() {
@@ -574,7 +577,7 @@ private fun UnspliceApp() {
         TranscriptDialog(
             episodeTitle = epTitle,
             lines = lines,
-            currentPositionMs = if (currentId == epId) position else -1L,
+            readPosition = { if (currentId == epId) position.value else -1L },
             onSeek = { targetMs ->
                 if (currentId == epId) controller?.seekTo(targetMs)
             },
@@ -617,7 +620,7 @@ private fun UnspliceApp() {
     }
 
     if (showStatsDialog) {
-        val stats = remember(showStatsDialog, position) { ListeningStatsStore.read(statsPrefs) }
+        val stats = remember(showStatsDialog, position.value) { ListeningStatsStore.read(statsPrefs) }
         ListeningStatsDialog(stats = stats, onDismiss = { showStatsDialog = false })
     }
 
@@ -747,7 +750,12 @@ private fun UnspliceApp() {
     val playingEpisode = currentId?.let { episodesById[it] }
     val playingPodcast = playingEpisode?.let { podcastsById[it.podcastId] } ?: podcastsByTitle[currentArtist]
     val currentAutoSkip = playingPodcast?.autoSkip ?: true
-    val currentAd = segments.firstOrNull { position >= it.startMs && position < it.endMs }
+    val currentAd by remember(segments, position) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val millis = position.value
+            segments.firstOrNull { millis >= it.startMs && millis < it.endMs }
+        }
+    }
     val showUndoSkip = lastSkip == currentId && currentId != null
     val screen = when {
         tab == "Up Next" -> Screen.UpNext
@@ -823,7 +831,7 @@ private fun UnspliceApp() {
                             artistName = miniPlayerLabels?.artist.orEmpty(),
                             artworkUrl = miniPlayerLabels?.artworkUrl,
                             playing = playing,
-                            position = position,
+                            readPosition = { position.value },
                             duration = duration,
                             segments = segments,
                             autoSkip = currentAutoSkip,
@@ -1142,7 +1150,7 @@ private fun UnspliceApp() {
             artistName = currentArtist,
             artworkUrl = playingPodcast?.artworkUrl,
             playing = playing,
-            position = position,
+            readPosition = { position.value },
             duration = duration,
             speed = speed,
             trimSilence = trimSilence,
