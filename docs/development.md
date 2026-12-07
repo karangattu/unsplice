@@ -6,7 +6,7 @@ Use Discover to find a podcast or enter a feed URL. In Library, open a podcast t
 
 Playing or queueing an episode downloads it and finds its ads in the background, so by the time the queue reaches it the ads are known. Until then it streams. Once the download exists the queue item switches to it, because a stream can carry different ads from the file that was analysed. An episode that plays to the end is marked as played.
 
-The matcher excludes the first three minutes and matches lasting three minutes or more. The fingerprint generator reads a whole PCM file into memory; its speed, accuracy, and memory use on real episodes have not been measured.
+The matcher excludes the first three minutes and matches lasting three minutes or more. The fingerprint generator streams decoded PCM through a native analyzer; its speed, accuracy, and memory use on real episodes have not been measured.
 
 ## Ad detection
 
