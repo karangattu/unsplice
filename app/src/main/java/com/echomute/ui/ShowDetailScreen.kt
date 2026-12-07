@@ -111,6 +111,7 @@ internal fun ShowDetailScreen(
     expandedSegmentSet: Set<String>,
     expandedNotesSet: Set<String>,
     queuedEpisodeIds: Set<String> = emptySet(),
+    nextEpisodeId: String? = null,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onTogglePodcastSettings: () -> Unit,
@@ -454,6 +455,7 @@ internal fun ShowDetailScreen(
                         notesExpanded = episode.id in expandedNotesSet,
                         segmentsExpanded = episode.id in expandedSegmentSet,
                         inQueue = episode.id in queuedEpisodeIds,
+                        isNextInQueue = episode.id == nextEpisodeId,
                         onToggleNotes = { onToggleNotes(episode.id) },
                         onToggleSegments = { onToggleSegments(episode.id) },
                         onToggleStar = { onToggleStar(episode) },
@@ -490,6 +492,7 @@ private fun EpisodeCard(
     notesExpanded: Boolean,
     segmentsExpanded: Boolean,
     inQueue: Boolean,
+    isNextInQueue: Boolean,
     onToggleNotes: () -> Unit,
     onToggleSegments: () -> Unit,
     onToggleStar: () -> Unit,
@@ -895,15 +898,17 @@ private fun EpisodeCard(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(
-                    modifier = Modifier.size(44.dp).testTag("play-next-${episode.title}"),
-                    onClick = onPlayNext
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.PlaylistPlay,
-                        contentDescription = "Play ${episode.title} next",
-                        tint = UnspliceSlate
-                    )
+                if (!isNextInQueue) {
+                    IconButton(
+                        modifier = Modifier.size(44.dp).testTag("play-next-${episode.title}"),
+                        onClick = onPlayNext
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.PlaylistPlay,
+                            contentDescription = "Play ${episode.title} next",
+                            tint = UnspliceSlate
+                        )
+                    }
                 }
                 if (!inQueue) {
                     IconButton(

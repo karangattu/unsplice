@@ -268,6 +268,7 @@ private fun UnspliceApp() {
     val queuedEpisodeIds = remember(queue, currentIndex) {
         queue.drop(currentIndex.coerceAtLeast(0)).mapTo(HashSet()) { it.mediaId }
     }
+    val nextEpisodeId = remember(queue, currentIndex) { queue.getOrNull(currentIndex + 1)?.mediaId }
     var autoDownloadLimit by remember { mutableStateOf(effectsPrefs.getInt(AUTO_DOWNLOAD_LIMIT_KEY, 2)) }
     var tab by remember { mutableStateOf("Home") }
     var playerExpanded by remember { mutableStateOf(false) }
@@ -333,7 +334,21 @@ private fun UnspliceApp() {
             if (existing != null) player.removeMediaItem(existing)
             player.addMediaItem(mediaItem(episode, podcast))
             prepareForPlayback(episode)
-            Notices.show("Added to Up Next", NoticeKind.Success)
+            Notices.show(
+                AppNotice(
+                    text = "Added to Up Next",
+                    kind = NoticeKind.Success,
+                    actionLabel = "Undo",
+                    onAction = {
+                        controller?.let { p ->
+                            val added = (0 until p.mediaItemCount)
+                                .lastOrNull { p.getMediaItemAt(it).mediaId == episode.id }
+                            // Leave it alone if it already started playing.
+                            if (added != null && added > p.currentMediaItemIndex) p.removeMediaItem(added)
+                        }
+                    }
+                )
+            )
         } else {
             Notices.show("Already in Up Next", NoticeKind.Info)
         }
@@ -376,7 +391,21 @@ private fun UnspliceApp() {
             val insertAt = playNextInsertIndex(player.currentMediaItemIndex, player.mediaItemCount)
             player.addMediaItem(insertAt, mediaItem(episode, podcast))
             prepareForPlayback(episode)
-            Notices.show("Playing next", NoticeKind.Success)
+            Notices.show(
+                AppNotice(
+                    text = "Playing next",
+                    kind = NoticeKind.Success,
+                    actionLabel = "Undo",
+                    onAction = {
+                        controller?.let { p ->
+                            val added = (0 until p.mediaItemCount)
+                                .firstOrNull { p.getMediaItemAt(it).mediaId == episode.id }
+                            // Leave it alone if it already started playing.
+                            if (added != null && added > p.currentMediaItemIndex) p.removeMediaItem(added)
+                        }
+                    }
+                )
+            )
         }
     }
 
@@ -1124,6 +1153,7 @@ private fun UnspliceApp() {
                             activeProgressMap = activeProgressMap,
                             filesDir = context.filesDir,
                             queuedEpisodeIds = queuedEpisodeIds,
+                            nextEpisodeId = nextEpisodeId,
                             onBack = { selectedId = null },
                             onToggleSort = { oldestFirst = !oldestFirst },
                             onPlayEpisode = ::playEpisode,
@@ -1160,6 +1190,7 @@ private fun UnspliceApp() {
                             activeProgressMap = activeProgressMap,
                             filesDir = context.filesDir,
                             queuedEpisodeIds = queuedEpisodeIds,
+                            nextEpisodeId = nextEpisodeId,
                             onBack = { selectedId = null },
                             onToggleSort = { oldestFirst = !oldestFirst },
                             onPlayEpisode = ::playEpisode,

@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -220,11 +222,17 @@ internal fun QueueTab(
                                 }
                                 QueueEpisodeActions(
                                     title = title,
+                                    onPlayNext = if (canReorder && index > 1) {
+                                        { onMoveItem(id, upcoming[1].mediaId) }
+                                    } else null,
                                     onMoveUp = if (canReorder && index > 1) {
                                         { onMoveItem(id, upcoming[index - 1].mediaId) }
                                     } else null,
                                     onMoveDown = if (canReorder && index < upcoming.lastIndex) {
                                         { onMoveItem(id, upcoming[index + 1].mediaId) }
+                                    } else null,
+                                    onMoveToEnd = if (canReorder && index < upcoming.lastIndex) {
+                                        { onMoveItem(id, upcoming.last().mediaId) }
                                     } else null,
                                     onFinish = finishItem,
                                     onRemove = { onRemoveItem(id) }
@@ -242,8 +250,10 @@ internal fun QueueTab(
 @Composable
 private fun QueueEpisodeActions(
     title: String,
+    onPlayNext: (() -> Unit)?,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
+    onMoveToEnd: (() -> Unit)?,
     onFinish: () -> Unit,
     onRemove: () -> Unit
 ) {
@@ -253,6 +263,13 @@ private fun QueueEpisodeActions(
             Icon(Icons.Filled.MoreVert, contentDescription = "Queue actions for $title", tint = UnspliceSlate)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (onPlayNext != null) {
+                DropdownMenuItem(
+                    text = { Text("Play next") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null) },
+                    onClick = { expanded = false; onPlayNext() }
+                )
+            }
             if (onMoveUp != null) {
                 DropdownMenuItem(
                     text = { Text("Move up") },
@@ -265,6 +282,13 @@ private fun QueueEpisodeActions(
                     text = { Text("Move down") },
                     leadingIcon = { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null) },
                     onClick = { expanded = false; onMoveDown() }
+                )
+            }
+            if (onMoveToEnd != null) {
+                DropdownMenuItem(
+                    text = { Text("Move to end") },
+                    leadingIcon = { Icon(Icons.Filled.VerticalAlignBottom, contentDescription = null) },
+                    onClick = { expanded = false; onMoveToEnd() }
                 )
             }
             DropdownMenuItem(
