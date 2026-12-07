@@ -181,6 +181,10 @@ private fun UnspliceApp() {
     }
     val nextEpisodeId = remember(queue, currentIndex) { queue.getOrNull(currentIndex + 1)?.mediaId }
     var autoDownloadLimit by remember { mutableStateOf(effectsPrefs.getInt(AUTO_DOWNLOAD_LIMIT_KEY, 2)) }
+    var wifiOnlyDownloads by remember { mutableStateOf(wifiOnlyDownloadsEnabled(effectsPrefs)) }
+    val batteryOptimizationsIgnored = remember(context) {
+        context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }
     var tab by remember { mutableStateOf("Home") }
     var playerExpanded by remember { mutableStateOf(false) }
     var libraryRefreshing by remember { mutableStateOf(false) }
@@ -612,6 +616,8 @@ private fun UnspliceApp() {
             autoDeletePlayed = autoDeletePlayed,
             autoArchivePlayed = autoArchivePlayed,
             autoDownloadLimit = autoDownloadLimit,
+            wifiOnlyDownloads = wifiOnlyDownloads,
+            batteryOptimizationsIgnored = batteryOptimizationsIgnored,
             storageList = storageList,
             feedbackCounts = feedbackCounts,
             version = appVersion,
@@ -623,6 +629,15 @@ private fun UnspliceApp() {
             onVoiceBoostChange = { effectsPrefs.edit { putBoolean("voiceBoost", it) } },
             onAutoDeleteChange = { effectsPrefs.edit { putBoolean(AUTO_DELETE_PLAYED_KEY, it) } },
             onAutoArchiveChange = { effectsPrefs.edit { putBoolean(AUTO_ARCHIVE_PLAYED_KEY, it) } },
+            onWifiOnlyDownloadsChange = { enabled ->
+                wifiOnlyDownloads = enabled
+                effectsPrefs.edit { putBoolean(WIFI_ONLY_DOWNLOADS_KEY, enabled) }
+            },
+            onOpenBatterySettings = {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+            },
             onAutoDownloadLimitChange = {
                 val next = nextAutoDownloadLimit(autoDownloadLimit)
                 autoDownloadLimit = next
@@ -1184,10 +1199,16 @@ private fun UnspliceApp() {
 private suspend fun enqueueEpisode(context: android.content.Context, dao: LibraryDao, episode: Episode, announce: Boolean = false) {
     dao.deleteSegments(episode.id)
     dao.saveEpisode(episode.copy(status = "QUEUED", error = null))
-    val request = OneTimeWorkRequestBuilder<EpisodeWorker>()
+    val builder = OneTimeWorkRequestBuilder<EpisodeWorker>()
         .setInputData(workDataOf("episodeId" to episode.id, EpisodeWorker.ANNOUNCE to announce))
-        .build()
-    WorkManager.getInstance(context).enqueueUniqueWork("episode-${episode.id}", ExistingWorkPolicy.KEEP, request)
+    if (wifiOnlyDownloadsEnabled(context.getSharedPreferences("audio_effects", android.content.Context.MODE_PRIVATE))) {
+        builder.setConstraints(
+            androidx.work.Constraints.Builder()
+                .setRequiredNetworkType(androidx.work.NetworkType.UNMETERED)
+                .build()
+        )
+    }
+    WorkManager.getInstance(context).enqueueUniqueWork("episode-${episode.id}", ExistingWorkPolicy.KEEP, builder.build())
 }
 
 private suspend fun cancelEpisode(context: android.content.Context, dao: LibraryDao, episode: Episode) {

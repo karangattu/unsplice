@@ -138,9 +138,11 @@ object ListeningStatsStore {
 
 const val AUTO_DELETE_PLAYED_KEY = "autoDeletePlayed"
 const val AUTO_ARCHIVE_PLAYED_KEY = "autoArchivePlayed"
+const val WIFI_ONLY_DOWNLOADS_KEY = "wifiOnlyDownloads"
 
 fun autoDeletePlayedEnabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(AUTO_DELETE_PLAYED_KEY, true)
 fun autoArchivePlayedEnabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(AUTO_ARCHIVE_PLAYED_KEY, false)
+fun wifiOnlyDownloadsEnabled(prefs: SharedPreferences): Boolean = prefs.getBoolean(WIFI_ONLY_DOWNLOADS_KEY, false)
 
 fun isEpisodeCompleted(positionMs: Long, durationMs: Long?): Boolean {
     if (durationMs == null || durationMs <= 0L || positionMs <= 0L) return false

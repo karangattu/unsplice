@@ -250,6 +250,8 @@ internal fun SettingsDialog(
     autoDeletePlayed: Boolean,
     autoArchivePlayed: Boolean,
     autoDownloadLimit: Int,
+    wifiOnlyDownloads: Boolean,
+    batteryOptimizationsIgnored: Boolean,
     storageList: List<PodcastStorageUsage>,
     version: String?,
     feedbackCounts: List<SourceActionCount> = emptyList(),
@@ -262,6 +264,8 @@ internal fun SettingsDialog(
     onAutoDeleteChange: (Boolean) -> Unit,
     onAutoArchiveChange: (Boolean) -> Unit,
     onAutoDownloadLimitChange: () -> Unit,
+    onWifiOnlyDownloadsChange: (Boolean) -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onClearPodcastStorage: (PodcastStorageUsage) -> Unit,
     onExportSubscriptions: () -> Unit,
     onImportSubscriptions: () -> Unit,
@@ -305,6 +309,14 @@ internal fun SettingsDialog(
                     label = "Auto-download limit",
                     value = if (autoDownloadLimit == 0) "Off" else "$autoDownloadLimit episodes",
                     onClick = onAutoDownloadLimitChange
+                )
+                HorizontalDivider(color = UnspliceHairline)
+                SettingsSwitchRow("Download over Wi-Fi only", wifiOnlyDownloads, onWifiOnlyDownloadsChange)
+                HorizontalDivider(color = UnspliceHairline)
+                SettingValueRow(
+                    label = "Background scanning",
+                    value = if (batteryOptimizationsIgnored) "Unrestricted" else "Allow in system settings",
+                    onClick = onOpenBatterySettings
                 )
             }
             SettingsSectionCard(title = "Ad Detection") {

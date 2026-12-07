@@ -896,6 +896,7 @@ internal fun NowPlayingSheet(
                                     if (idx > 0) HorizontalDivider(color = UnspliceHairline)
                                     val isCurrentSeg = position >= seg.startMs && position < seg.endMs
                                     val manual = if (seg.confidence < AUTO_SKIP_CONFIDENCE) " • manual skip" else ""
+                                    val confidence = "${(seg.confidence * 100).toInt()}%"
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
@@ -915,7 +916,7 @@ internal fun NowPlayingSheet(
                                                 softWrap = false
                                             )
                                             Text(
-                                                "${formatAdSegmentLabel(seg.source)}$manual",
+                                                "${formatAdSegmentLabel(seg.source)} • $confidence$manual",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = UnspliceSlate,
                                                 maxLines = 1,
