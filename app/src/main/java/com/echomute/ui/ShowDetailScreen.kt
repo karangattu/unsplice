@@ -110,6 +110,7 @@ internal fun ShowDetailScreen(
     oldestFirst: Boolean,
     expandedSegmentSet: Set<String>,
     expandedNotesSet: Set<String>,
+    queuedEpisodeIds: Set<String> = emptySet(),
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onTogglePodcastSettings: () -> Unit,
@@ -452,6 +453,7 @@ internal fun ShowDetailScreen(
                         hasTranscript = hasTranscript,
                         notesExpanded = episode.id in expandedNotesSet,
                         segmentsExpanded = episode.id in expandedSegmentSet,
+                        inQueue = episode.id in queuedEpisodeIds,
                         onToggleNotes = { onToggleNotes(episode.id) },
                         onToggleSegments = { onToggleSegments(episode.id) },
                         onToggleStar = { onToggleStar(episode) },
@@ -487,6 +489,7 @@ private fun EpisodeCard(
     hasTranscript: Boolean,
     notesExpanded: Boolean,
     segmentsExpanded: Boolean,
+    inQueue: Boolean,
     onToggleNotes: () -> Unit,
     onToggleSegments: () -> Unit,
     onToggleStar: () -> Unit,
@@ -515,13 +518,17 @@ private fun EpisodeCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .testTag("episode-card-${episode.id}"),
-        rightAction = SwipeAction(
-            icon = Icons.AutoMirrored.Filled.PlaylistAdd,
-            label = "Up Next",
-            tint = UnspliceMint,
-            background = UnspliceMintContainer,
-            onTrigger = onAddToQueue
-        ),
+        rightAction = if (inQueue) {
+            null
+        } else {
+            SwipeAction(
+                icon = Icons.AutoMirrored.Filled.PlaylistAdd,
+                label = "Up Next",
+                tint = UnspliceMint,
+                background = UnspliceMintContainer,
+                onTrigger = onAddToQueue
+            )
+        },
         leftAction = if (episode.archived) {
             SwipeAction(
                 icon = Icons.Filled.Unarchive,
@@ -898,15 +905,17 @@ private fun EpisodeCard(
                         tint = UnspliceSlate
                     )
                 }
-                IconButton(
-                    modifier = Modifier.size(44.dp).testTag("add-${episode.title}"),
-                    onClick = onAddToQueue
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.PlaylistAdd,
-                        contentDescription = "Add to Up Next",
-                        tint = UnspliceSlate
-                    )
+                if (!inQueue) {
+                    IconButton(
+                        modifier = Modifier.size(44.dp).testTag("add-${episode.title}"),
+                        onClick = onAddToQueue
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.PlaylistAdd,
+                            contentDescription = "Add to Up Next",
+                            tint = UnspliceSlate
+                        )
+                    }
                 }
                 if (!isWorking && downloaded) {
                     IconButton(

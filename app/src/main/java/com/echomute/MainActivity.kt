@@ -264,6 +264,10 @@ private fun UnspliceApp() {
     val speed by playback.speed.collectAsState()
     val queue by playback.queue.collectAsState()
     val currentIndex by playback.currentIndex.collectAsState()
+    // Episodes already in Up Next (current and later) no longer need an "add to queue" action.
+    val queuedEpisodeIds = remember(queue, currentIndex) {
+        queue.drop(currentIndex.coerceAtLeast(0)).mapTo(HashSet()) { it.mediaId }
+    }
     var autoDownloadLimit by remember { mutableStateOf(effectsPrefs.getInt(AUTO_DOWNLOAD_LIMIT_KEY, 2)) }
     var tab by remember { mutableStateOf("Home") }
     var playerExpanded by remember { mutableStateOf(false) }
@@ -1119,6 +1123,7 @@ private fun UnspliceApp() {
                             oldestFirst = oldestFirst,
                             activeProgressMap = activeProgressMap,
                             filesDir = context.filesDir,
+                            queuedEpisodeIds = queuedEpisodeIds,
                             onBack = { selectedId = null },
                             onToggleSort = { oldestFirst = !oldestFirst },
                             onPlayEpisode = ::playEpisode,
@@ -1154,6 +1159,7 @@ private fun UnspliceApp() {
                             oldestFirst = oldestFirst,
                             activeProgressMap = activeProgressMap,
                             filesDir = context.filesDir,
+                            queuedEpisodeIds = queuedEpisodeIds,
                             onBack = { selectedId = null },
                             onToggleSort = { oldestFirst = !oldestFirst },
                             onPlayEpisode = ::playEpisode,
