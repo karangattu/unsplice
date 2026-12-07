@@ -47,15 +47,26 @@ android {
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
     sourceSets { getByName("androidTest").assets.srcDir("$projectDir/schemas") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    kotlinOptions { jvmTarget = "17" }
 }
 
 // Pin the toolchain so the build does not depend on whichever JDK happens to launch Gradle.
-kotlin { jvmToolchain(17) }
+kotlin {
+    jvmToolchain(17)
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
 
 ksp {
     // Versioned Room schemas are committed so migrations can be diffed and tested.
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// kotlin-stdlib-jdk7/jdk8 are empty shims since Kotlin 1.8: their classes live in kotlin-stdlib.
+// Leaving them in the graph makes Gradle's consistent resolution choke on their 1.8.0 constraint.
+configurations.configureEach {
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk7")
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk8")
 }
 
 dependencies {
