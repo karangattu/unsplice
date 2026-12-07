@@ -229,9 +229,18 @@ abstract class LibraryDatabase : RoomDatabase() {
                 )
             }
         }
+
+        internal fun open(context: Context, name: String): LibraryDatabase =
+            Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, name)
+                .addMigrations(
+                    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
+                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10
+                )
+                .build()
+
         @Volatile private var instance: LibraryDatabase? = null
         fun get(context: Context): LibraryDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "unsplice.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { instance = it }
+            instance ?: open(context, "unsplice.db").also { instance = it }
         }
     }
 }

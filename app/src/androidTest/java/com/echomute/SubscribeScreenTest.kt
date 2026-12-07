@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -42,8 +43,15 @@ class SubscribeScreenTest {
             compose.onNodeWithText("Device Test Episode").assertExists()
             compose.onNodeWithText("Download").performClick()
             compose.waitUntil(60000) { compose.onAllNodes(hasContentDescription("Delete download")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("Play").performClick()
-            compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Pause playback")).fetchSemanticsNodes().isNotEmpty() }
+            val play = compose.onNodeWithText("Play").performScrollTo()
+            // The equalizer keeps animating while playback runs.
+            compose.mainClock.autoAdvance = false
+            play.performClick()
+            compose.waitUntil(10_000) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.onAllNodes(hasContentDescription("Pause playback")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithContentDescription("Pause playback").performClick()
         }
     }
 

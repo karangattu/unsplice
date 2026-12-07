@@ -19,22 +19,21 @@ class LibraryDatabaseTest {
         try {
             val legacy = listOf("splice" to 0.75f, "acoustic" to 0.55f, "transcript" to 0.7f,
                 "marker" to 0.7f, "chapter" to 0.7f, "marker" to 0.9f, "chapter" to 0.85f, "repeat" to 0.6f)
-            val original = Room.databaseBuilder(context, LibraryDatabase::class.java, name).build()
-            try {
-                val dao = original.library()
-                dao.savePodcast(Podcast("p", "Show", "https://example.com/feed"))
-                dao.saveEpisode(Episode("e", "p", "One", "https://example.com/one.mp3", positionMs = 90_000L))
-                dao.saveSegments(legacy.mapIndexed { i, (source, confidence) ->
-                    AdSegment(episodeId = "e", startMs = i * 30_000L, endMs = i * 30_000L + 25_000L,
-                        source = source, confidence = confidence)
-                })
-            } finally { original.close() }
             // Version 8 changes the saved data only; version 7 has the same schema.
-            SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use {
-                it.version = 7
+            SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name), null).use { db ->
+                createVersionEightSchema(db)
+                db.execSQL("INSERT INTO podcasts (id, title, feedUrl, autoSkip) VALUES ('p', 'Show', 'https://example.com/feed', 1)")
+                db.execSQL("INSERT INTO episodes (id, podcastId, title, audioUrl, status, positionMs) VALUES ('e', 'p', 'One', 'https://example.com/one.mp3', 'NOT_DOWNLOADED', 90000)")
+                legacy.forEachIndexed { index, (source, confidence) ->
+                    val start = index * 30_000L
+                    db.execSQL(
+                        "INSERT INTO ad_segments (episodeId, startMs, endMs, source, confidence) VALUES ('e', ?, ?, ?, ?)",
+                        arrayOf<Any>(start, start + 25_000L, source, confidence)
+                    )
+                }
+                db.version = 7
             }
-            val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name)
-                .addMigrations(LibraryDatabase.MIGRATION_7_8).build()
+            val db = LibraryDatabase.open(context, name)
             try {
                 val dao = db.library()
                 val segments = dao.segments("e")
@@ -100,17 +99,12 @@ class LibraryDatabaseTest {
         context.deleteDatabase(name)
         try {
             SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name), null).use { db ->
-                db.execSQL("CREATE TABLE `podcasts` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `feedUrl` TEXT NOT NULL, `autoSkip` INTEGER NOT NULL, `artworkUrl` TEXT, `skipIntroSec` INTEGER NOT NULL DEFAULT 0, `skipOutroSec` INTEGER NOT NULL DEFAULT 0, `customSpeed` REAL, `trimSilence` INTEGER, `voiceBoost` INTEGER, `autoDownload` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))")
-                db.execSQL("CREATE TABLE `episodes` (`id` TEXT NOT NULL, `podcastId` TEXT NOT NULL, `title` TEXT NOT NULL, `audioUrl` TEXT NOT NULL, `localPath` TEXT, `fingerprintPath` TEXT, `status` TEXT NOT NULL, `error` TEXT, `chaptersUrl` TEXT, `publishedAt` INTEGER, `positionMs` INTEGER NOT NULL DEFAULT 0, `finished` INTEGER NOT NULL DEFAULT 0, `durationMs` INTEGER, `description` TEXT, `starred` INTEGER NOT NULL DEFAULT 0, `transcriptUrl` TEXT, `transcriptType` TEXT, `rssDurationMs` INTEGER, `pscChaptersJson` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`podcastId`) REFERENCES `podcasts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
-                db.execSQL("CREATE INDEX `index_episodes_podcastId` ON `episodes` (`podcastId`)")
-                db.execSQL("CREATE TABLE `ad_segments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `episodeId` TEXT NOT NULL, `startMs` INTEGER NOT NULL, `endMs` INTEGER NOT NULL, `source` TEXT NOT NULL DEFAULT 'repeat', `confidence` REAL NOT NULL DEFAULT 0.6, FOREIGN KEY(`episodeId`) REFERENCES `episodes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
-                db.execSQL("CREATE INDEX `index_ad_segments_episodeId` ON `ad_segments` (`episodeId`)")
+                createVersionEightSchema(db)
                 db.execSQL("INSERT INTO podcasts (id, title, feedUrl, autoSkip) VALUES ('p', 'Show', 'https://example.com/feed', 1)")
                 db.execSQL("INSERT INTO episodes (id, podcastId, title, audioUrl, status) VALUES ('e', 'p', 'One', 'https://example.com/one.mp3', 'NOT_DOWNLOADED')")
                 db.version = 8
             }
-            val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name)
-                .addMigrations(LibraryDatabase.MIGRATION_8_9).build()
+            val db = LibraryDatabase.open(context, name)
             try {
                 val episode = db.library().episode("e")!!
                 assertFalse(episode.archived)
@@ -132,8 +126,7 @@ class LibraryDatabaseTest {
                 db.execSQL("CREATE INDEX `index_ad_segments_episodeId` ON `ad_segments` (`episodeId`)")
                 db.version = 9
             }
-            val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name)
-                .addMigrations(LibraryDatabase.MIGRATION_9_10).build()
+            val db = LibraryDatabase.open(context, name)
             try {
                 db.library().saveFeedback(SegmentFeedback(episodeId = "e", source = "repeat", startMs = 1, endMs = 2, action = "kept"))
                 db.library().saveFeedback(SegmentFeedback(episodeId = "e", source = "repeat", startMs = 3, endMs = 4, action = "flagged"))
@@ -159,7 +152,7 @@ class LibraryDatabaseTest {
             db.execSQL("INSERT INTO ad_segments (episodeId, startMs, endMs) VALUES ('e', 200000, 220000)")
             db.version = 1
         }
-        val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_1_2, LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10).build()
+        val db = LibraryDatabase.open(context, name)
         try {
             val segment = db.library().segments("e").single()
             assertEquals("repeat", segment.source)
@@ -197,7 +190,7 @@ class LibraryDatabaseTest {
             db.execSQL("INSERT INTO episodes VALUES ('e', 'p', 'One', 'https://example.com/one.mp3', '/saved.mp3', NULL, 'READY', NULL, NULL, 123)")
             db.version = 3
         }
-        val db = Room.databaseBuilder(context, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9).build()
+        val db = LibraryDatabase.open(context, name)
         try {
             assertEquals(false, db.library().podcast("p")?.autoSkip)
             assertNull(db.library().podcast("p")?.artworkUrl)
@@ -208,5 +201,13 @@ class LibraryDatabaseTest {
             db.library().setArtworkIfMissing("p", "https://example.com/cover.jpg")
             assertEquals("https://example.com/cover.jpg", db.library().podcast("p")?.artworkUrl)
         } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    private fun createVersionEightSchema(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE `podcasts` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `feedUrl` TEXT NOT NULL, `autoSkip` INTEGER NOT NULL, `artworkUrl` TEXT, `skipIntroSec` INTEGER NOT NULL DEFAULT 0, `skipOutroSec` INTEGER NOT NULL DEFAULT 0, `customSpeed` REAL, `trimSilence` INTEGER, `voiceBoost` INTEGER, `autoDownload` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))")
+        db.execSQL("CREATE TABLE `episodes` (`id` TEXT NOT NULL, `podcastId` TEXT NOT NULL, `title` TEXT NOT NULL, `audioUrl` TEXT NOT NULL, `localPath` TEXT, `fingerprintPath` TEXT, `status` TEXT NOT NULL, `error` TEXT, `chaptersUrl` TEXT, `publishedAt` INTEGER, `positionMs` INTEGER NOT NULL DEFAULT 0, `finished` INTEGER NOT NULL DEFAULT 0, `durationMs` INTEGER, `description` TEXT, `starred` INTEGER NOT NULL DEFAULT 0, `transcriptUrl` TEXT, `transcriptType` TEXT, `rssDurationMs` INTEGER, `pscChaptersJson` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`podcastId`) REFERENCES `podcasts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+        db.execSQL("CREATE INDEX `index_episodes_podcastId` ON `episodes` (`podcastId`)")
+        db.execSQL("CREATE TABLE `ad_segments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `episodeId` TEXT NOT NULL, `startMs` INTEGER NOT NULL, `endMs` INTEGER NOT NULL, `source` TEXT NOT NULL DEFAULT 'repeat', `confidence` REAL NOT NULL DEFAULT 0.6, FOREIGN KEY(`episodeId`) REFERENCES `episodes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+        db.execSQL("CREATE INDEX `index_ad_segments_episodeId` ON `ad_segments` (`episodeId`)")
     }
 }
