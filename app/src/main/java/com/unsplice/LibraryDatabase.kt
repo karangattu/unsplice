@@ -78,8 +78,8 @@ data class SegmentFeedback(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-/** One row of the per-source feedback tally used to calibrate confidence. */
-data class SourceActionCount(val source: String, val action: String, val count: Int)
+/** One row of the per-source feedback tally used to calibrate confidence, scoped to a podcast. */
+data class SourceActionCount(val source: String, val action: String, val count: Int, val podcastId: String? = null)
 
 @Dao
 interface LibraryDao {
@@ -94,7 +94,11 @@ interface LibraryDao {
     }
     @Insert suspend fun saveSegments(segments: List<AdSegment>)
     @Insert suspend fun saveFeedback(feedback: SegmentFeedback)
-    @Query("SELECT source, action, COUNT(*) AS count FROM segment_feedback GROUP BY source, action") suspend fun feedbackCounts(): List<SourceActionCount>
+    @Query(
+        """SELECT sf.source AS source, sf.`action` AS `action`, COUNT(*) AS count, e.podcastId AS podcastId
+           FROM segment_feedback sf JOIN episodes e ON e.id = sf.episodeId
+           GROUP BY e.podcastId, sf.source, sf.`action`"""
+    ) suspend fun feedbackCounts(): List<SourceActionCount>
 
     @Transaction
     suspend fun saveNewSegments(episodeId: String, candidates: List<AdSegment>) {

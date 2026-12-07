@@ -73,7 +73,7 @@ object MatchFinder {
         return merged
     }
 
-    private fun extractSegments(offsets: Map<Long, Set<Long>>, minBeginMs: Long): List<Segment> {
+    private fun extractSegments(offsets: Map<Long, Set<Long>>, minBeginMs: Long, maxBeginMs: Long = Long.MAX_VALUE): List<Segment> {
         val found = mutableListOf<Segment>()
         for (seconds in offsets.values) {
             if (seconds.size < MIN_DISTINCT_SECONDS) continue
@@ -83,7 +83,7 @@ object MatchFinder {
                 if (i == sorted.lastIndex || sorted[i + 1] - sorted[i] > 2) {
                     val begin = sorted[start] * 1000
                     val end = (sorted[i] + 1) * 1000
-                    if (begin >= minBeginMs && end - begin in MIN_SEGMENT_MS until MAX_SEGMENT_MS && i - start >= MIN_DISTINCT_SECONDS - 1) {
+                    if (begin >= minBeginMs && begin <= maxBeginMs && end - begin in MIN_SEGMENT_MS until MAX_SEGMENT_MS && i - start >= MIN_DISTINCT_SECONDS - 1) {
                         found.add(Segment(begin, end))
                     }
                     start = i + 1
@@ -93,7 +93,7 @@ object MatchFinder {
         return mergeSegments(found)
     }
 
-    private fun extractFromHits(hits: LongArray, len: Int, minBeginMs: Long): List<Segment> {
+    private fun extractFromHits(hits: LongArray, len: Int, minBeginMs: Long, maxBeginMs: Long = Long.MAX_VALUE): List<Segment> {
         if (len < MIN_DISTINCT_SECONDS) return emptyList()
         Arrays.sort(hits, 0, len)
         val found = ArrayList<Segment>()
@@ -113,7 +113,7 @@ object MatchFinder {
                 if (sec - prevSec > 2L) {
                     val begin = runStartSec * 1000L
                     val end = (prevSec + 1L) * 1000L
-                    if (begin >= minBeginMs && end - begin in MIN_SEGMENT_MS until MAX_SEGMENT_MS && distinctCount >= MIN_DISTINCT_SECONDS) {
+                    if (begin >= minBeginMs && begin <= maxBeginMs && end - begin in MIN_SEGMENT_MS until MAX_SEGMENT_MS && distinctCount >= MIN_DISTINCT_SECONDS) {
                         found.add(Segment(begin, end))
                     }
                     runStartSec = sec
@@ -125,7 +125,7 @@ object MatchFinder {
             }
             val begin = runStartSec * 1000L
             val end = (prevSec + 1L) * 1000L
-            if (begin >= minBeginMs && end - begin in MIN_SEGMENT_MS until MAX_SEGMENT_MS && distinctCount >= MIN_DISTINCT_SECONDS) {
+            if (begin >= minBeginMs && begin <= maxBeginMs && end - begin in MIN_SEGMENT_MS until MAX_SEGMENT_MS && distinctCount >= MIN_DISTINCT_SECONDS) {
                 found.add(Segment(begin, end))
             }
         }
@@ -135,7 +135,9 @@ object MatchFinder {
     fun crossEpisodeBidirectional(
         current: PackedHashIndex,
         other: LongArray,
-        minBeginMs: Long = MIN_BEGIN_MS
+        minBeginMs: Long = MIN_BEGIN_MS,
+        maxBeginCurrentMs: Long = Long.MAX_VALUE,
+        maxBeginOtherMs: Long = Long.MAX_VALUE
     ): Pair<List<Segment>, List<Segment>> {
         if (current.packed.isEmpty() || other.isEmpty()) return emptyList<Segment>() to emptyList()
         var hitsA = LongArray(4096)
@@ -166,7 +168,8 @@ object MatchFinder {
                 node = current.next[node]
             }
         }
-        return extractFromHits(hitsA, nA, minBeginMs) to extractFromHits(hitsB, nB, minBeginMs)
+        return extractFromHits(hitsA, nA, minBeginMs, maxBeginCurrentMs) to
+            extractFromHits(hitsB, nB, minBeginMs, maxBeginOtherMs)
     }
 
     fun crossEpisodePacked(current: LongArray, other: LongArray, minBeginMs: Long = MIN_BEGIN_MS): List<Segment> =
@@ -175,7 +178,8 @@ object MatchFinder {
     fun intraEpisodePacked(
         packed: LongArray,
         maxBucketSize: Int = DEFAULT_MAX_HASH_BUCKET,
-        minBeginMs: Long = MIN_BEGIN_MS
+        minBeginMs: Long = MIN_BEGIN_MS,
+        maxBeginMs: Long = Long.MAX_VALUE
     ): List<Segment> {
         if (packed.isEmpty()) return emptyList()
         val index = PackedHashIndex(packed, maxBucketSize)
@@ -208,8 +212,8 @@ object MatchFinder {
                 node = index.next[node]
             }
         }
-        val first = extractFromHits(hitsFirst, nFirst, minBeginMs)
-        val second = extractFromHits(hitsSecond, nSecond, minBeginMs)
+        val first = extractFromHits(hitsFirst, nFirst, minBeginMs, maxBeginMs)
+        val second = extractFromHits(hitsSecond, nSecond, minBeginMs, maxBeginMs)
         if (first.isEmpty()) return second
         if (second.isEmpty()) return first
         return mergeSegments(first + second)

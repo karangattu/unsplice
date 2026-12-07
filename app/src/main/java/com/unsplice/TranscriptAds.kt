@@ -204,6 +204,10 @@ fun refineEdges(segment: Segment, envelope: IntArray, rateHz: Int = 10, windowMs
     return if (end > start) Segment(start, end) else segment
 }
 
+/** Applies [refineEdges] to every segment in a batch. */
+fun refineSegments(segments: List<Segment>, envelope: IntArray, rateHz: Int = 10): List<Segment> =
+    if (envelope.isEmpty() || rateHz <= 0) segments else segments.map { refineEdges(it, envelope, rateHz) }
+
 private fun normalise(word: String): String {
     val lower = word.trim().lowercase()
     val kept = lower.filter { it.isLetterOrDigit() || it == '.' || it == '-' || it == '/' || it == '\'' || it == '%' }

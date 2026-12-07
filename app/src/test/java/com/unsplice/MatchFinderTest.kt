@@ -49,6 +49,15 @@ class MatchFinderTest {
         val packed = (first + second).toLongArray()
         assertEquals(listOf(Segment(200_000, 221_000), Segment(600_000, 621_000)), MatchFinder.intraEpisodePacked(packed))
     }
+    @Test fun outroGuardRejectsRepeatsThatStartNearTheEnd() {
+        val first = (0..20).map { packFingerprint(it + 100, 200_000L + it * 1_000) }
+        val second = (0..20).map { packFingerprint(it + 100, 5_900_000L + it * 1_000) }
+        val packed = (first + second).toLongArray()
+        assertEquals(2, MatchFinder.intraEpisodePacked(packed).size)
+        // The second copy starts at 5:54, inside the last three minutes of a 6:10 episode.
+        assertEquals(listOf(Segment(200_000, 221_000)), MatchFinder.intraEpisodePacked(packed, maxBeginMs = 5_800_000L))
+    }
+
     @Test fun packedHashIndexCapsPathologicalBucketSize() {
         val noisy = (0..80).map { packFingerprint(999, 200_000L + it * 1_000) }.toLongArray()
         val other = (0..20).map { packFingerprint(999, 400_000L + it * 1_000) }.toLongArray()

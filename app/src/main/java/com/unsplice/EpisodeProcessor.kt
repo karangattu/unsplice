@@ -1,6 +1,7 @@
 package com.unsplice
 
 import android.content.Context
+import android.os.BatteryManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -13,7 +14,23 @@ import java.io.File
 import java.io.IOException
 import kotlin.math.abs
 
-private val analysisSemaphore = Semaphore(1)
+/** Analyses that may run at once: two while charging, one on battery to protect battery life. */
+internal fun analysisPermits(charging: Boolean): Int = if (charging) 2 else 1
+
+private val analysisSlots = Semaphore(2)
+private val analysisBatteryGate = Semaphore(1)
+
+private fun isCharging(context: Context): Boolean =
+    context.getSystemService(BatteryManager::class.java)?.isCharging == true
+
+private suspend fun <T> withAnalysisSlot(context: Context, block: suspend () -> T): T {
+    val permits = analysisPermits(isCharging(context))
+    return if (permits > 1) {
+        analysisSlots.withPermit { block() }
+    } else {
+        analysisBatteryGate.withPermit { analysisSlots.withPermit { block() } }
+    }
+}
 
 internal data class ChapterResolution(
     val chapters: List<Chapter>,
@@ -286,7 +303,7 @@ suspend fun processEpisode(
             var foundRepeat = false
 
             if (!foundChapterSponsors) {
-                analysisSemaphore.withPermit {
+                withAnalysisSlot(context) {
                     reporter.beginStage("Decoding audio")
                     val analysis = try {
                         decodeAudioForAnalysis(
@@ -333,7 +350,15 @@ suspend fun processEpisode(
                                 reporter.beginStage("Scanning for repeated ad audio")
                                 val packed = analysis.fingerprints
                                 writePackedFingerprints(fingerprints, packed)
-                                val intra = MatchFinder.intraEpisodePacked(packed)
+                                // Repeats near the end are usually the outro, not an ad.
+                                val repeatMaxBeginMs = analysisDurationMs
+                                    ?.let { (it - REPEAT_OUTRO_GUARD_MS).coerceAtLeast(0L) }
+                                    ?: Long.MAX_VALUE
+                                val intra = refineSegments(
+                                    MatchFinder.intraEpisodePacked(packed, maxBeginMs = repeatMaxBeginMs),
+                                    analysis.envelope,
+                                    envRate
+                                )
                                 if (intra.isNotEmpty()) {
                                     saveNewSegments(dao, episode.id, intra)
                                     foundRepeat = true
@@ -345,9 +370,17 @@ suspend fun processEpisode(
                                     if (!otherFile.isFile) continue
                                     val previous = readPackedFingerprints(otherFile)
                                     if (previous.isEmpty()) continue
-                                    val (forCurrent, forOther) = MatchFinder.crossEpisodeBidirectional(currentIndex, previous)
+                                    val otherMaxBeginMs = other.durationMs
+                                        ?.let { (it - REPEAT_OUTRO_GUARD_MS).coerceAtLeast(0L) }
+                                        ?: Long.MAX_VALUE
+                                    val (forCurrent, forOther) = MatchFinder.crossEpisodeBidirectional(
+                                        currentIndex,
+                                        previous,
+                                        maxBeginCurrentMs = repeatMaxBeginMs,
+                                        maxBeginOtherMs = otherMaxBeginMs
+                                    )
                                     if (forCurrent.isNotEmpty()) {
-                                        saveNewSegments(dao, episode.id, forCurrent)
+                                        saveNewSegments(dao, episode.id, refineSegments(forCurrent, analysis.envelope, envRate))
                                         foundRepeat = true
                                     }
                                     if (forOther.isNotEmpty()) saveNewSegments(dao, other.id, forOther)
@@ -364,7 +397,7 @@ suspend fun processEpisode(
 
             val timestampsAligned = hasTrustedJsonChapters(analysisDurationMs, rssDurationMs)
             val spliceSegments = if (!foundChapterSponsors && !foundMarkers) {
-                analysisSemaphore.withPermit {
+                withAnalysisSlot(context) {
                     val scanContext = currentCoroutineContext()
                     try {
                         Mp3SpliceDetector.detect(audio) { scanContext.ensureActive() }
@@ -409,7 +442,13 @@ suspend fun processEpisode(
                 addAll(spliceSegments.asAdSegments(episode.id, "splice"))
                 addAll(acousticBreaks.asAdSegments(episode.id, "acoustic"))
             }
-            if (candidates.isNotEmpty()) dao.saveNewSegmentsCalibrated(episode.id, candidates)
+            val refinedCandidates = if (analysisEnvelope.isNotEmpty()) {
+                candidates.map { candidate ->
+                    val refined = refineEdges(Segment(candidate.startMs, candidate.endMs), analysisEnvelope, envRate)
+                    candidate.copy(startMs = refined.startMs, endMs = refined.endMs)
+                }
+            } else candidates
+            if (refinedCandidates.isNotEmpty()) dao.saveNewSegmentsCalibrated(episode.id, refinedCandidates)
             dao.saveProcessedEpisode(episode.copy(status = "READY", fingerprintPath = fingerprintPath))
         } catch (e: Exception) {
             AppLog.w("EpisodeProcessor", "Ad analysis failed for ${episode.id}", e)
@@ -519,3 +558,6 @@ internal fun readPackedFingerprints(file: File): LongArray {
 }
 
 private const val RECORD_BYTES = 12
+
+/** Repeats that begin this close to the end are treated as the outro, not an ad. */
+internal const val REPEAT_OUTRO_GUARD_MS = 180_000L

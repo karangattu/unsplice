@@ -26,7 +26,7 @@ While detection runs, the episode shows "Finding ads…". "Scan again" clears de
 
 ### Local feedback and benchmarking
 
-The listener's decisions are saved in the `segment_feedback` table. Keeping a detected segment or undoing an automatic skip counts against that source; flagging a missed ad from a transcript counts for it. When new segments are saved, their confidence is nudged by `feedbackAdjustments` (`FeedbackCalibration.kt`): at most 0.12 in either direction, so several consistent decisions are needed to move a source and the detector's own score still dominates. The Settings sheet shows the current tally per source.
+The listener's decisions are saved in the `segment_feedback` table. Keeping a detected segment or undoing an automatic skip counts against that source; flagging a missed ad from a transcript counts for it. When new segments are saved, their confidence is nudged by `feedbackAdjustments` (`FeedbackCalibration.kt`): at most 0.12 in either direction, so several consistent decisions are needed to move a source and the detector's own score still dominates. Feedback is tallied per show as well as library-wide, and a show's own decisions take precedence for that show. The Settings sheet shows the current tally per source.
 
 For offline comparison of detector changes, `adDetectionMetrics(detected, expected, minIoU)` (`DetectionMetrics.kt`) computes precision, recall and F1 between detected and hand-labeled millisecond ranges. Run it against a labeled episode before and after a detector change to check that a tweak helps rather than just moving errors around.
 
@@ -36,7 +36,7 @@ Nothing in RSS says where the ads are, so coverage depends on the host:
 
 - **Dynamic insertion (Omny, Megaphone, Acast, ART19, Spreaker, Libsyn, Podbean, and others)**: ads are stitched into the file per download. When publisher markers and a clean waveform are unavailable, Unsplice falls back to the other signals above.
 - **Host-read ads baked into the audio**: identical across listeners, but unique per episode, so neither markers nor repeats catch them. Chapters catch them when the publisher labels them.
-- **The `repeat` detector** ignores the first three minutes, needs at least 15 s of matching audio, and treats any repeated audio as an ad, so recurring segments such as a long outro are flagged and a one-off ad never is.
+- **The `repeat` detector** ignores the first and last three minutes (a repeat near the end is usually the outro), needs at least 15 s of matching audio, and treats any repeated audio as an ad, so a one-off ad never is.
 
 To build, install Android SDK 36, NDK 27.1.12297006, CMake 3.22.1, and a JDK 17 (the build pins a Java 17 toolchain, so a newer launcher JDK no longer changes compilation). Set `ANDROID_HOME` to the Android SDK directory, then run the tests and build:
 
