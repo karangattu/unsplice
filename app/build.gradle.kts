@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
@@ -45,13 +44,17 @@ android {
         it.systemProperty("unsplice.corpus.verbose", project.findProperty("unsplice.corpus.verbose")?.toString() ?: "false")
     }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
-    sourceSets { getByName("androidTest").assets.srcDir("$projectDir/schemas") }
+    sourceSets { getByName("androidTest").assets.directories.add("$projectDir/schemas") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    kotlinOptions { jvmTarget = "17" }
 }
 
 // Pin the toolchain so the build does not depend on whichever JDK happens to launch Gradle.
-kotlin { jvmToolchain(17) }
+kotlin {
+    jvmToolchain(17)
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
 
 ksp {
     // Versioned Room schemas are committed so migrations can be diffed and tested.
