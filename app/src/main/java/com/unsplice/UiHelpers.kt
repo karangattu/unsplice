@@ -204,6 +204,7 @@ fun formatAdSegmentLabel(source: String): String = when (source) {
     "transcript" -> "Sponsor read"
     "splice" -> "Audio splice"
     "acoustic" -> "Audio break"
+    "learned" -> "Learned ad"
     else -> "Repeat"
 }
 

@@ -386,6 +386,26 @@ suspend fun processEpisode(
                                     if (forOther.isNotEmpty()) saveNewSegments(dao, other.id, forOther)
                                     reporter.report((idx + 1).toLong(), candidates.size.toLong())
                                 }
+                                // Ads the listener confirmed before, matched even when their source episode is gone.
+                                for (learned in dao.learnedAds()) {
+                                    val reference = unpackLearnedFingerprints(learned.fingerprints)
+                                    if (reference.isEmpty()) continue
+                                    val (forCurrent, _) = MatchFinder.crossEpisodeBidirectional(
+                                        currentIndex,
+                                        reference,
+                                        maxBeginCurrentMs = repeatMaxBeginMs
+                                    )
+                                    if (forCurrent.isNotEmpty()) {
+                                        saveNewSegments(
+                                            dao,
+                                            episode.id,
+                                            refineSegments(forCurrent, analysis.envelope, envRate),
+                                            "learned",
+                                            0.85f
+                                        )
+                                        foundRepeat = true
+                                    }
+                                }
                                 reporter.report(1, 1)
                                 fingerprintPath = fingerprints.absolutePath
                             } catch (_: Exception) {

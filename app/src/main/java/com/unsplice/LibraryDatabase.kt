@@ -78,6 +78,20 @@ data class SegmentFeedback(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+/**
+ * An ad the listener confirmed, kept as fingerprints so the same audio is recognized in later
+ * episodes even after the source download is deleted.
+ */
+@Entity(tableName = "learned_ads")
+data class LearnedAd(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sourceEpisodeId: String,
+    val startMs: Long,
+    val endMs: Long,
+    val fingerprints: ByteArray,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 /** One row of the per-source feedback tally used to calibrate confidence, scoped to a podcast. */
 data class SourceActionCount(val source: String, val action: String, val count: Int, val podcastId: String? = null)
 
@@ -94,6 +108,9 @@ interface LibraryDao {
     }
     @Insert suspend fun saveSegments(segments: List<AdSegment>)
     @Insert suspend fun saveFeedback(feedback: SegmentFeedback)
+    @Insert suspend fun saveLearnedAd(ad: LearnedAd)
+    @Query("SELECT * FROM learned_ads ORDER BY id") suspend fun learnedAds(): List<LearnedAd>
+    @Query("DELETE FROM learned_ads") suspend fun clearLearnedAds()
     @Query(
         """SELECT sf.source AS source, sf.`action` AS `action`, COUNT(*) AS count, e.podcastId AS podcastId
            FROM segment_feedback sf JOIN episodes e ON e.id = sf.episodeId
@@ -155,7 +172,7 @@ interface LibraryDao {
     @Query("DELETE FROM episodes WHERE id = :id") suspend fun deleteEpisode(id: String)
 }
 
-@Database(entities = [Podcast::class, Episode::class, AdSegment::class, SegmentFeedback::class], version = 10, exportSchema = true)
+@Database(entities = [Podcast::class, Episode::class, AdSegment::class, SegmentFeedback::class, LearnedAd::class], version = 11, exportSchema = true)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -238,10 +255,23 @@ abstract class LibraryDatabase : RoomDatabase() {
             Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, name)
                 .addMigrations(
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10
+                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11
                 )
                 .build()
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `learned_ads` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `sourceEpisodeId` TEXT NOT NULL,
+                        `startMs` INTEGER NOT NULL,
+                        `endMs` INTEGER NOT NULL,
+                        `fingerprints` BLOB NOT NULL,
+                        `createdAt` INTEGER NOT NULL)"""
+                )
+            }
+        }
         @Volatile private var instance: LibraryDatabase? = null
         fun get(context: Context): LibraryDatabase = instance ?: synchronized(this) {
             instance ?: open(context, "unsplice.db").also { instance = it }

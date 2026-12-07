@@ -255,6 +255,7 @@ internal fun SettingsDialog(
     storageList: List<PodcastStorageUsage>,
     version: String?,
     feedbackCounts: List<SourceActionCount> = emptyList(),
+    learnedAdCount: Int = 0,
     update: AppRelease?,
     updateChecking: Boolean,
     updateStatus: String?,
@@ -271,6 +272,7 @@ internal fun SettingsDialog(
     onImportSubscriptions: () -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit,
+    onClearLearnedAds: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (AppRelease) -> Unit,
     onDismiss: () -> Unit
@@ -352,6 +354,14 @@ internal fun SettingsDialog(
                             )
                         }
                     }
+                }
+                if (learnedAdCount > 0) {
+                    HorizontalDivider(color = UnspliceHairline)
+                    SettingValueRow(
+                        label = "Learned ads",
+                        value = "$learnedAdCount saved • Clear",
+                        onClick = onClearLearnedAds
+                    )
                 }
             }
             SettingsSectionCard(title = "Downloaded Storage") {

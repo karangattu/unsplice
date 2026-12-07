@@ -32,7 +32,23 @@ class LibraryMigrationTest {
         }
     }
 
+    @Test
+    fun migrate10To11CreatesLearnedAdsTable() {
+        helper.createDatabase(TEST_DB_10_11, 10).close()
+        helper.runMigrationsAndValidate(TEST_DB_10_11, 11, true, LibraryDatabase.MIGRATION_10_11).use { db ->
+            db.execSQL(
+                "INSERT INTO learned_ads (sourceEpisodeId, startMs, endMs, fingerprints, createdAt) " +
+                    "VALUES ('episode', 0, 1000, x'0000000000000000', 0)"
+            )
+            db.query("SELECT COUNT(*) FROM learned_ads").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(1, cursor.getInt(0))
+            }
+        }
+    }
+
     private companion object {
         const val TEST_DB = "migration-test"
+        const val TEST_DB_10_11 = "migration-test-10-11"
     }
 }

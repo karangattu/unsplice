@@ -580,18 +580,35 @@ private fun UnspliceApp() {
             },
             onMarkAd = { line ->
                 scope.launch {
+                    val adEnd = (line.endMs + 2_000L).coerceAtLeast(line.startMs + 3_000L)
                     dao.saveSegments(
                         listOf(
                             AdSegment(
                                 episodeId = epId,
                                 startMs = line.startMs,
-                                endMs = (line.endMs + 2_000L).coerceAtLeast(line.startMs + 3_000L),
+                                endMs = adEnd,
                                 source = "transcript",
                                 confidence = 0.95f
                             )
                         )
                     )
                     dao.saveFeedback(SegmentFeedback(episodeId = epId, source = "transcript", startMs = line.startMs, endMs = line.endMs, action = "flagged"))
+                    // Keep the audio's fingerprints so the same ad is recognized in future episodes.
+                    val fingerprintFile = File(context.filesDir, "episodes/$epId/fingerprints.bin")
+                    if (fingerprintFile.isFile) {
+                        val packed = withContext(Dispatchers.IO) { readPackedFingerprints(fingerprintFile) }
+                        val learned = fingerprintsForSegment(packed, line.startMs, adEnd)
+                        if (learned.isNotEmpty()) {
+                            dao.saveLearnedAd(
+                                LearnedAd(
+                                    sourceEpisodeId = epId,
+                                    startMs = line.startMs,
+                                    endMs = adEnd,
+                                    fingerprints = packLearnedFingerprints(learned)
+                                )
+                            )
+                        }
+                    }
                     Notices.show("Marked ${formatTime(line.startMs)} as ad segment", NoticeKind.Success)
                 }
             },
@@ -606,7 +623,11 @@ private fun UnspliceApp() {
 
     if (showSettingsDialog) {
         var feedbackCounts by remember(showSettingsDialog) { mutableStateOf(emptyList<SourceActionCount>()) }
-        LaunchedEffect(showSettingsDialog) { feedbackCounts = dao.feedbackCounts() }
+        var learnedAdCount by remember(showSettingsDialog) { mutableStateOf(0) }
+        LaunchedEffect(showSettingsDialog) {
+            feedbackCounts = dao.feedbackCounts()
+            learnedAdCount = dao.learnedAds().size
+        }
         val storageList = remember(showSettingsDialog, podcasts, allEpisodes) {
             calculatePodcastStorage(context.filesDir, podcasts, allEpisodes)
         }
@@ -620,6 +641,7 @@ private fun UnspliceApp() {
             batteryOptimizationsIgnored = batteryOptimizationsIgnored,
             storageList = storageList,
             feedbackCounts = feedbackCounts,
+            learnedAdCount = learnedAdCount,
             version = appVersion,
             update = updateState.update,
             updateChecking = updateState.checking,
@@ -658,6 +680,13 @@ private fun UnspliceApp() {
                     }
                     showSettingsDialog = false
                     Notices.show("Deleted ${usage.episodeCount} downloaded episode${if (usage.episodeCount == 1) "" else "s"} of ${usage.title}", NoticeKind.Success)
+                }
+            },
+            onClearLearnedAds = {
+                scope.launch {
+                    dao.clearLearnedAds()
+                    learnedAdCount = 0
+                    Notices.show("Learned ads cleared", NoticeKind.Info)
                 }
             },
             onCheckForUpdates = updateState.checkNow,

@@ -18,6 +18,7 @@ Each detected segment records its `source` and a `confidence` from 0 to 1. Segme
 | `chapter` | ID3 `CHAP` frames in the audio file whose title names an ad or sponsor | 0.9 |
 | `chapter` | Chapters from the feed can qualify for automatic skipping when the feed duration matches the downloaded audio. If the duration is missing or differs, they are manual suggestions. | 0.85 for a verified sponsor chapter |
 | `repeat` | Audio fingerprints that repeat within an episode or across any downloaded episode in the library, since networks insert the same ads into every show | 0.6 |
+| `learned` | Audio fingerprints of an ad the listener marked earlier (from a transcript), matched against new episodes even after the source download is deleted | 0.85 |
 | `transcript` | Timed text with wording that suggests a sponsor read. A strong transcript cue can qualify for automatic skipping if the feed duration matches the audio and both edges match an MP3 splice. | 0.3–0.45 by itself |
 | `splice` | A sustained change in MP3 encoding that can point to an inserted break. | 0.45 |
 | `acoustic` | A louder stretch of audio separated by pauses or the start or end of an episode. | 0.45 |
@@ -26,7 +27,7 @@ While detection runs, the episode shows "Finding ads…". "Scan again" clears de
 
 ### Local feedback and benchmarking
 
-The listener's decisions are saved in the `segment_feedback` table. Keeping a detected segment or undoing an automatic skip counts against that source; flagging a missed ad from a transcript counts for it. When new segments are saved, their confidence is nudged by `feedbackAdjustments` (`FeedbackCalibration.kt`): at most 0.12 in either direction, so several consistent decisions are needed to move a source and the detector's own score still dominates. Feedback is tallied per show as well as library-wide, and a show's own decisions take precedence for that show. The Settings sheet shows the current tally per source.
+The listener's decisions are saved in the `segment_feedback` table. Keeping a detected segment or undoing an automatic skip counts against that source; flagging a missed ad from a transcript counts for it. When new segments are saved, their confidence is nudged by `feedbackAdjustments` (`FeedbackCalibration.kt`): at most 0.12 in either direction, so several consistent decisions are needed to move a source and the detector's own score still dominates. Feedback is tallied per show as well as library-wide, and a show's own decisions take precedence for that show. Marking an ad in a transcript also stores its fingerprints in the `learned_ads` table, so the same audio is skipped automatically in later episodes; Settings can clear what has been learned. The Settings sheet shows the current tally per source.
 
 For offline comparison of detector changes, `adDetectionMetrics(detected, expected, minIoU)` (`DetectionMetrics.kt`) computes precision, recall and F1 between detected and hand-labeled millisecond ranges. Run it against a labeled episode before and after a detector change to check that a tweak helps rather than just moving errors around.
 

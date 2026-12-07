@@ -24,6 +24,9 @@ class EpisodeProcessorTest {
         override suspend fun saveEpisode(episode: Episode) {}
         private var nextSegmentId = 1L
         override suspend fun saveFeedback(feedback: SegmentFeedback) {}
+        override suspend fun saveLearnedAd(ad: LearnedAd) {}
+        override suspend fun learnedAds(): List<LearnedAd> = emptyList()
+        override suspend fun clearLearnedAds() {}
         override suspend fun feedbackCounts(): List<SourceActionCount> = emptyList()
         override suspend fun saveSegments(segments: List<AdSegment>) {
             stored.addAll(segments.map { it.copy(id = nextSegmentId++) })
