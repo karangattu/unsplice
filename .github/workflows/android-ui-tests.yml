@@ -26,6 +26,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # Resolve plugins and dependencies before the emulator boots. The emulator's network
+      # setup can interrupt Gradle downloads, which failed the connected run on main.
+      - name: Assemble test APKs
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Run connected tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
