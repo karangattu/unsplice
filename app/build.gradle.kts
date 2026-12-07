@@ -61,6 +61,13 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// kotlin-stdlib-jdk7/jdk8 are empty shims since Kotlin 1.8: their classes live in kotlin-stdlib.
+// Leaving them in the graph makes Gradle's consistent resolution choke on their 1.8.0 constraint.
+configurations.configureEach {
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk7")
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk8")
+}
+
 dependencies {
     implementation(platform(libs.compose.bom))
     androidTestImplementation(platform(libs.compose.bom))
