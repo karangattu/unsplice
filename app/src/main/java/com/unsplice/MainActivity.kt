@@ -130,95 +130,6 @@ private fun UnspliceApp() {
     val latestPublished = remember(allEpisodes) { latestPublishedByPodcast(allEpisodes) }
     val activeProgressMap by EpisodeProgressTracker.progress.collectAsState()
 
-    fun writeToUri(uri: android.net.Uri, text: String) {
-        context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-    }
-
-    suspend fun readFromUri(uri: android.net.Uri): String = withContext(Dispatchers.IO) {
-        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-    }
-
-    val exportOpmlLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                val text = buildOpml(podcasts)
-                withContext(Dispatchers.IO) { writeToUri(uri, text) }
-                Notices.show("Subscriptions exported", NoticeKind.Success)
-            } catch (e: Exception) {
-                Notices.show("Export failed: ${e.message ?: "could not write the file"}", NoticeKind.Error)
-            }
-        }
-    }
-    val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                val text = buildLibraryBackup(podcasts, allEpisodes)
-                withContext(Dispatchers.IO) { writeToUri(uri, text) }
-                Notices.show("Library backup exported", NoticeKind.Success)
-            } catch (e: Exception) {
-                Notices.show("Export failed: ${e.message ?: "could not write the file"}", NoticeKind.Error)
-            }
-        }
-    }
-    val importOpmlLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                val subscriptions = parseOpml(readFromUri(uri))
-                if (subscriptions.isEmpty()) {
-                    Notices.show("No subscriptions found in that file", NoticeKind.Info)
-                } else {
-                    var imported = 0
-                    var failed = 0
-                    for (subscription in subscriptions) {
-                        try {
-                            DefaultSubscription.subscribeFeed(subscription.feedUrl, dao)
-                            imported++
-                        } catch (e: Exception) {
-                            failed++
-                            AppLog.w("MainActivity", "Could not import ${subscription.feedUrl}", e)
-                        }
-                    }
-                    Notices.show(
-                        "Imported $imported subscription${if (imported == 1) "" else "s"}${if (failed > 0) ", $failed failed" else ""}",
-                        if (failed > 0) NoticeKind.Error else NoticeKind.Success
-                    )
-                }
-            } catch (e: Exception) {
-                Notices.show("Import failed: ${e.message ?: "could not read the file"}", NoticeKind.Error)
-            }
-        }
-    }
-    val restoreBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                val backup = parseLibraryBackup(readFromUri(uri))
-                if (backup == null) {
-                    Notices.show("That file is not an Unsplice backup", NoticeKind.Error)
-                } else {
-                    var feeds = 0
-                    for (saved in backup.podcasts) {
-                        try {
-                            DefaultSubscription.subscribeFeed(saved.feedUrl, dao)
-                            feeds++
-                        } catch (e: Exception) {
-                            AppLog.w("MainActivity", "Could not restore ${saved.feedUrl}", e)
-                        }
-                    }
-                    val restoredPodcasts = dao.observePodcasts().first()
-                    val restoredEpisodes = dao.observeAllEpisodes().first()
-                    val updates = matchBackupEpisodes(backup, restoredPodcasts, restoredEpisodes)
-                    for (episode in updates) dao.saveEpisode(episode)
-                    Notices.show(
-                        "Restored ${updates.size} episode${if (updates.size == 1) "" else "s"} from $feeds show${if (feeds == 1) "" else "s"}",
-                        if (feeds == 0) NoticeKind.Error else NoticeKind.Success
-                    )
-                }
-            } catch (e: Exception) {
-                Notices.show("Restore failed: ${e.message ?: "could not read the file"}", NoticeKind.Error)
-            }
-        }
-    }
-
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf(emptyList<PodcastSearchResult>()) }
     var searching by remember { mutableStateOf(false) }
@@ -275,11 +186,8 @@ private fun UnspliceApp() {
     var libraryRefreshing by remember { mutableStateOf(false) }
     var oldestFirst by rememberSaveable { mutableStateOf(false) }
     val appVersion = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-    var update by remember { mutableStateOf<AppRelease?>(null) }
-    val updateFlow = remember { MutableStateFlow(UpdateDownload()) }
-    val updateDownload by updateFlow.collectAsState()
-    var updateChecking by remember { mutableStateOf(false) }
-    var updateStatus by remember { mutableStateOf<String?>(null) }
+    val updateState = rememberUpdateState()
+    val transfer = rememberLibraryTransferActions(dao, podcasts, allEpisodes)
 
     fun mediaItem(episode: Episode, podcast: Podcast): MediaItem {
         val local = episode.localPath?.let(::File)?.takeIf { it.isFile }
@@ -481,7 +389,7 @@ private fun UnspliceApp() {
             DefaultSubscription.refreshMissingArtwork(context, dao)
             DefaultSubscription.refreshFeeds(context, dao)
         }
-        update = checkForUpdate(context)
+        updateState.checkOnLaunch()
     }
 
     fun archiveEpisode(episode: Episode) {
@@ -561,55 +469,6 @@ private fun UnspliceApp() {
             Notices.show(e.message ?: "Could not load the feed", NoticeKind.Error)
         } finally {
             loading = false
-        }
-    }
-
-    fun startUpdateDownload(release: AppRelease) {
-        if (updateDownload.active) return
-        updateFlow.value = UpdateDownload(active = true)
-        scope.launch {
-            try {
-                val file = updateApkFile(context, release)
-                withContext(Dispatchers.IO) {
-                    downloadUpdateApk(release.apkUrl, file) { done, total ->
-                        updateFlow.value = UpdateDownload(
-                            active = true,
-                            fraction = total.takeIf { it > 0 }?.let { (done.toFloat() / it).coerceIn(0f, 1f) }
-                        )
-                    }
-                }
-                withContext(Dispatchers.Main) { installUpdateApk(context, file) }
-                updateFlow.value = UpdateDownload()
-            } catch (e: Exception) {
-                updateFlow.value = UpdateDownload()
-                Notices.show("Update failed: ${e.message ?: "could not download the APK"}", NoticeKind.Error)
-            }
-        }
-    }
-
-    fun checkForUpdates() {
-        if (updateChecking) return
-        updateChecking = true
-        updateStatus = null
-        scope.launch {
-            when (val result = checkForUpdateNow(context)) {
-                is UpdateCheckResult.Available -> {
-                    update = result.release
-                    updateStatus = "Unsplice v${result.release.version} is available"
-                }
-                UpdateCheckResult.UpToDate -> {
-                    update = null
-                    updateStatus = "You're up to date"
-                }
-                is UpdateCheckResult.Failed -> {
-                    // A failed check must not hide an update we already know about.
-                    updateStatus = "Could not check for updates: ${result.reason}"
-                }
-                UpdateCheckResult.Unavailable -> {
-                    updateStatus = "Updates are only available in release builds"
-                }
-            }
-            updateChecking = false
         }
     }
 
@@ -756,10 +615,10 @@ private fun UnspliceApp() {
             storageList = storageList,
             feedbackCounts = feedbackCounts,
             version = appVersion,
-            update = update,
-            updateChecking = updateChecking,
-            updateStatus = updateStatus,
-            updateDownload = updateDownload,
+            update = updateState.update,
+            updateChecking = updateState.checking,
+            updateStatus = updateState.status,
+            updateDownload = updateState.download,
             onTrimSilenceChange = { effectsPrefs.edit { putBoolean("trimSilence", it) } },
             onVoiceBoostChange = { effectsPrefs.edit { putBoolean("voiceBoost", it) } },
             onAutoDeleteChange = { effectsPrefs.edit { putBoolean(AUTO_DELETE_PLAYED_KEY, it) } },
@@ -769,10 +628,10 @@ private fun UnspliceApp() {
                 autoDownloadLimit = next
                 effectsPrefs.edit { putInt(AUTO_DOWNLOAD_LIMIT_KEY, next) }
             },
-            onExportSubscriptions = { exportOpmlLauncher.launch("unsplice-subscriptions.opml") },
-            onImportSubscriptions = { importOpmlLauncher.launch(arrayOf("*/*")) },
-            onExportBackup = { exportBackupLauncher.launch("unsplice-backup.json") },
-            onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("*/*")) },
+            onExportSubscriptions = transfer.exportSubscriptions,
+            onImportSubscriptions = transfer.importSubscriptions,
+            onExportBackup = transfer.exportBackup,
+            onRestoreBackup = transfer.restoreBackup,
             onClearPodcastStorage = { usage ->
                 scope.launch {
                     val eps = dao.episodesForPodcast(usage.podcastId)
@@ -786,8 +645,8 @@ private fun UnspliceApp() {
                     Notices.show("Deleted ${usage.episodeCount} downloaded episode${if (usage.episodeCount == 1) "" else "s"} of ${usage.title}", NoticeKind.Success)
                 }
             },
-            onCheckForUpdates = { checkForUpdates() },
-            onDownloadUpdate = { release -> startUpdateDownload(release) },
+            onCheckForUpdates = updateState.checkNow,
+            onDownloadUpdate = updateState.startDownload,
             onDismiss = { showSettingsDialog = false }
         )
     }
@@ -1067,8 +926,8 @@ private fun UnspliceApp() {
                             unplayedCounts = unplayedCounts,
                             latestPublishedByPodcast = latestPublished,
                             gridLayout = gridLayout,
-                            update = update,
-                            updateDownload = updateDownload,
+                            update = updateState.update,
+                            updateDownload = updateState.download,
                             refreshing = libraryRefreshing,
                             onRefresh = {
                                 scope.launch {
@@ -1084,7 +943,7 @@ private fun UnspliceApp() {
                             onToggleLayout = { gridLayout = !gridLayout },
                             onOpenStats = { showStatsDialog = true },
                             onOpenSettings = { showSettingsDialog = true },
-                            onDownloadUpdate = { release -> startUpdateDownload(release) },
+                            onDownloadUpdate = updateState.startDownload,
                             onSelectPodcast = { selectedId = it },
                             onRequestRemovePodcast = { podcastPendingRemoval = it },
                             onOpenDiscover = { tab = "Discover" },
@@ -1110,8 +969,8 @@ private fun UnspliceApp() {
                                         unplayedCounts = unplayedCounts,
                                         latestPublishedByPodcast = latestPublished,
                                         gridLayout = gridLayout,
-                                        update = update,
-                                        updateDownload = updateDownload,
+                                        update = updateState.update,
+                                        updateDownload = updateState.download,
                                         refreshing = libraryRefreshing,
                                         onRefresh = {
                                             scope.launch {
@@ -1127,7 +986,7 @@ private fun UnspliceApp() {
                                         onToggleLayout = { gridLayout = !gridLayout },
                                         onOpenStats = { showStatsDialog = true },
                                         onOpenSettings = { showSettingsDialog = true },
-                                        onDownloadUpdate = { release -> startUpdateDownload(release) },
+                                        onDownloadUpdate = updateState.startDownload,
                                         onSelectPodcast = { selectedId = it },
                                         onRequestRemovePodcast = { podcastPendingRemoval = it },
                                         onOpenDiscover = { tab = "Discover" },
