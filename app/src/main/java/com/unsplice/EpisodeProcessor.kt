@@ -310,7 +310,8 @@ suspend fun processEpisode(
                             source = audio,
                             targetRate = 8000,
                             envelopeRate = envRate,
-                            fingerprint = true
+                            fingerprint = true,
+                            workers = analysisDecodeWorkers(isCharging(context))
                         ) { done, total -> reporter.report(done, total) }
                     } catch (e: InterruptedException) {
                         throw e

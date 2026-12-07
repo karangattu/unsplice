@@ -14,7 +14,7 @@ object NativeFingerprint {
     init { System.loadLibrary("unsplice") }
     external fun generateFingerprints(pcmFilePath: String): LongArray
     external fun generateFingerprintsFromBytes(bytes: ByteArray, length: Int): LongArray
-    external fun createAnalyzer(sampleRate: Int, channels: Int, targetRate: Int, envelopeRate: Int, enableFingerprint: Boolean): Long
+    external fun createAnalyzer(sampleRate: Int, channels: Int, targetRate: Int, envelopeRate: Int, enableFingerprint: Boolean, startSample: Long = 0): Long
     external fun configureAnalyzer(handle: Long, sampleRate: Int, channels: Int)
     external fun feedPcmBuffer(handle: Long, buffer: ByteBuffer, offset: Int, size: Int)
     external fun feedPcmBytes(handle: Long, bytes: ByteArray, offset: Int, size: Int)

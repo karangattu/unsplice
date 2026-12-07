@@ -10,7 +10,7 @@ std::vector<FingerprintPoint> fingerprint(const std::vector<int16_t>& samples);
 
 class StreamingAudioAnalyzer {
 public:
-    StreamingAudioAnalyzer(int sampleRate, int channels, int targetRate = 8000, int envelopeRate = 0, bool enableFingerprint = true);
+    StreamingAudioAnalyzer(int sampleRate, int channels, int targetRate = 8000, int envelopeRate = 0, bool enableFingerprint = true, int64_t startSample = 0);
 
     void configure(int sampleRate, int channels);
     void feedPcmBytes(const uint8_t* bytes, size_t byteLength);
@@ -28,6 +28,7 @@ private:
     int targetRate_;
     int envelopeRate_;
     bool enableFingerprint_;
+    int frameOffset_ = 0;
     int envPhase_ = 0;
     int32_t envPeak_ = 0;
 

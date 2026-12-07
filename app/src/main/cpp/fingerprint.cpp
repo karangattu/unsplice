@@ -151,14 +151,18 @@ StreamingAudioAnalyzer::StreamingAudioAnalyzer(
     int channels,
     int targetRate,
     int envelopeRate,
-    bool enableFingerprint
+    bool enableFingerprint,
+    int64_t startSample
 )
     : sampleRate_(sampleRate),
       channels_(channels > 0 ? channels : 1),
       targetRate_(targetRate > 0 ? targetRate : 8000),
       envelopeRate_(std::clamp(envelopeRate, 0, targetRate_)),
-      enableFingerprint_(enableFingerprint) {
+      enableFingerprint_(enableFingerprint),
+      frameOffset_(static_cast<int>((kHop - startSample % kHop) % kHop)) {
     if (sampleRate_ < targetRate_) sampleRate_ = targetRate_;
+    // Frames are on the global grid, so the clock starts at the first frame, not at the first sample.
+    timeOffsetMs_ = static_cast<uint32_t>((static_cast<int64_t>(frameOffset_) * 1000) / targetRate_);
     if (enableFingerprint_) pcm_.reserve(kChunkSamples + kOverlapSamples + 8192);
 }
 
@@ -236,7 +240,7 @@ void StreamingAudioAnalyzer::feedPcmBytes(const uint8_t* bytes, size_t byteLengt
     }
 
     if (enableFingerprint_) {
-        while (pcm_.size() >= kChunkSamples + kOverlapSamples) {
+        while (pcm_.size() >= static_cast<size_t>(frameOffset_) + kChunkSamples + kOverlapSamples) {
             processChunk(kChunkFrames);
             pcm_.erase(pcm_.begin(), pcm_.begin() + kChunkSamples);
             timeOffsetMs_ += static_cast<uint32_t>((kChunkSamples * 1000ULL) / static_cast<uint64_t>(targetRate_));
@@ -245,12 +249,12 @@ void StreamingAudioAnalyzer::feedPcmBytes(const uint8_t* bytes, size_t byteLengt
 }
 
 void StreamingAudioAnalyzer::processChunk(size_t maxAnchorFrames) {
-    if (pcm_.size() < kFftSize) return;
-    size_t totalFrames = (pcm_.size() - kFftSize) / kHop + 1;
+    if (pcm_.size() < static_cast<size_t>(frameOffset_) + kFftSize) return;
+    size_t totalFrames = (pcm_.size() - frameOffset_ - kFftSize) / kHop + 1;
     size_t anchorLimit = std::min(totalFrames, maxAnchorFrames);
     size_t neededFrames = std::min(totalFrames, anchorLimit + 61);
     std::vector<FramePeaks> frames;
-    computeFramePeaks(pcm_.data(), neededFrames, frames);
+    computeFramePeaks(pcm_.data() + frameOffset_, neededFrames, frames);
 
     for (size_t i = 0; i < anchorLimit; i += 4) {
         uint32_t timeMs = timeOffsetMs_ + static_cast<uint32_t>(i * 32);
@@ -286,7 +290,7 @@ void StreamingAudioAnalyzer::processChunk(size_t maxAnchorFrames) {
 void StreamingAudioAnalyzer::finish() {
     if (finished_) return;
     finished_ = true;
-    if (enableFingerprint_ && pcm_.size() >= kFftSize) {
+    if (enableFingerprint_ && pcm_.size() >= static_cast<size_t>(frameOffset_) + kFftSize) {
         processChunk(SIZE_MAX);
         pcm_.clear();
     }

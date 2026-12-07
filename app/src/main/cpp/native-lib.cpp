@@ -55,9 +55,9 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_unsplice_NativeFingerprint_gene
 }
 
 extern "C" JNIEXPORT jlong JNICALL Java_com_unsplice_NativeFingerprint_createAnalyzer(
-    JNIEnv*, jobject, jint sampleRate, jint channels, jint targetRate, jint envelopeRate, jboolean enableFingerprint
+    JNIEnv*, jobject, jint sampleRate, jint channels, jint targetRate, jint envelopeRate, jboolean enableFingerprint, jlong startSample
 ) {
-    auto* analyzer = new StreamingAudioAnalyzer(sampleRate, channels, targetRate, envelopeRate, enableFingerprint == JNI_TRUE);
+    auto* analyzer = new StreamingAudioAnalyzer(sampleRate, channels, targetRate, envelopeRate, enableFingerprint == JNI_TRUE, startSample);
     return reinterpret_cast<jlong>(analyzer);
 }
 
