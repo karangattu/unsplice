@@ -113,7 +113,7 @@ interface LibraryDao {
     @Query("DELETE FROM learned_ads") suspend fun clearLearnedAds()
     @Query(
         """SELECT sf.source AS source, sf.`action` AS `action`, COUNT(*) AS count, e.podcastId AS podcastId
-           FROM segment_feedback sf JOIN episodes e ON e.id = sf.episodeId
+           FROM segment_feedback sf LEFT JOIN episodes e ON e.id = sf.episodeId
            GROUP BY e.podcastId, sf.source, sf.`action`"""
     ) suspend fun feedbackCounts(): List<SourceActionCount>
 
