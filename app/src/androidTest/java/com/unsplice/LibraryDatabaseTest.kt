@@ -64,6 +64,26 @@ class LibraryDatabaseTest {
         } finally { db.close() }
     }
 
+    @Test fun playbackCleanupDoesNotRestoreAnEpisodeFromADeletedPodcast() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val filesDir = kotlin.io.path.createTempDirectory(context.cacheDir.toPath()).toFile()
+        val db = Room.inMemoryDatabaseBuilder(context, LibraryDatabase::class.java).build()
+        try {
+            val dao = db.library()
+            val episode = Episode("e", "p", "One", "https://example.com/one.mp3")
+            dao.savePodcast(Podcast("p", "Show", "https://example.com/feed"))
+            dao.saveEpisode(episode)
+            dao.deletePodcast("p")
+
+            finishEpisodeAndCleanup(dao, filesDir, episode, autoDeleteEnabled = true)
+
+            assertNull(dao.episode(episode.id))
+        } finally {
+            db.close()
+            filesDir.deleteRecursively()
+        }
+    }
+
     @Test fun listsEpisodesNewestFirst() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, LibraryDatabase::class.java).build()
         try {

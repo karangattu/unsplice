@@ -167,7 +167,8 @@ suspend fun finishEpisodeAndCleanup(
         return latest.copy(positionMs = 0L, finished = true)
     }
     val cleared = deleteEpisodeDownload(filesDir, latest).copy(positionMs = 0L, finished = true)
-    dao.saveEpisode(cleared)
+    // File cleanup can race with a library removal, so only update an existing episode.
+    dao.saveProcessedEpisode(cleared)
     dao.deleteSegments(episode.id)
     return cleared
 }
