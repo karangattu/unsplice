@@ -1,6 +1,6 @@
 # Unsplice
 
-<img src="artwork/unsplice-icon-source.png" alt="Unsplice logo" width="160">
+<img src="artwork/logo.png" alt="Unsplice logo" width="160">
 
 Unsplice is an Android podcast app that skips ads. It downloads episodes and scans the audio on your phone to find ad breaks. The player jumps past clear ad breaks automatically and shows a "Skip ad" button for uncertain ones.
 

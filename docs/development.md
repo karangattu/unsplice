@@ -58,7 +58,7 @@ Install the signed APK from the latest [GitHub release](https://github.com/karan
 
 For development, build the debug APK with `./gradlew :app:assembleDebug` and install `app/build/outputs/apk/debug/app-debug.apk` from the device's Files app, or connect a device with USB debugging enabled and run `adb install -r app/build/outputs/apk/debug/app-debug.apk`. This build uses the local Android debug signing key, so it cannot update a release build and a release cannot update it; switching between the two means uninstalling first, which removes the app's data. Debug builds never show the update banner for that reason.
 
-The launcher artwork was generated with the built-in image generation tool using this prompt: "A distinctive, simple, modern audio waveform mark suggesting a gap being seamlessly joined or skipped, in bright mint and soft ivory on a deep midnight navy square background; bold, legible at small sizes, with no text." The original is in `artwork/unsplice-icon-source.png`.
+The launcher artwork is the teal and coral waveform mark in `artwork/logo.png` on a transparent background, with no text. The launcher icon at `app/src/main/res/drawable-nodpi/ic_launcher.png` is derived from it, cropped to the mark and centered.
 
 ## Build a release APK
 
