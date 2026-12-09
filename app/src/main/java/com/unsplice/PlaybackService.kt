@@ -25,6 +25,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -54,6 +55,8 @@ class PlaybackService : MediaLibraryService() {
     private var lastSkippedAtMs = 0L
     private var lastSavedProgress: Pair<String, Long>? = null
     private var lastSavedPosition: Pair<String, Long>? = null
+    private var resumingId: String? = null
+    private var resumeJob: Job? = null
     private var swapping = false
     private val finishedEpisodeIds = mutableSetOf<String>()
     private var loudnessEnhancer: LoudnessEnhancer? = null
@@ -90,6 +93,9 @@ class PlaybackService : MediaLibraryService() {
                 currentId.value = mediaItem?.mediaId
                 mediaItem?.mediaId?.let { finishedEpisodeIds.remove(it) }
                 if (swapping) return
+                resumeJob?.cancel()
+                resumeJob = null
+                resumingId = null
                 lastSkippedSegment = null
                 lastSkippedAtMs = 0L
                 catchUpPending = true
@@ -281,26 +287,31 @@ class PlaybackService : MediaLibraryService() {
 
     private fun resumeSavedPosition(id: String) {
         if (player.currentPosition >= 1_000) return
-        scope.launch {
-            val episode = dao.episode(id) ?: return@launch
-            val podcast = dao.podcast(episode.podcastId)
-            val targetMs = if (!episode.finished && episode.positionMs >= RESUME_THRESHOLD_MS &&
-                (episode.durationMs == null || episode.positionMs <= episode.durationMs - RESUME_THRESHOLD_MS)
-            ) {
-                episode.positionMs
-            } else if ((podcast?.skipIntroSec ?: 0) > 0) {
-                (podcast!!.skipIntroSec * 1_000L).also {
-                    ListeningStatsStore.recordAdSkipped(getSharedPreferences("listening_stats", MODE_PRIVATE), it)
+        resumingId = id
+        resumeJob = scope.launch {
+            try {
+                val episode = dao.episode(id) ?: return@launch
+                val podcast = dao.podcast(episode.podcastId)
+                val targetMs = if (!episode.finished && episode.positionMs >= RESUME_THRESHOLD_MS &&
+                    (episode.durationMs == null || episode.positionMs <= episode.durationMs - RESUME_THRESHOLD_MS)
+                ) {
+                    episode.positionMs
+                } else if ((podcast?.skipIntroSec ?: 0) > 0) {
+                    (podcast!!.skipIntroSec * 1_000L).also {
+                        ListeningStatsStore.recordAdSkipped(getSharedPreferences("listening_stats", MODE_PRIVATE), it)
+                    }
+                } else {
+                    return@launch
                 }
-            } else {
-                return@launch
-            }
-            val atStartOrSkippedPreRoll = player.currentPosition < 1_000 ||
-                (lastSkippedSegment == (id to 0L) && targetMs > player.currentPosition)
-            if (player.currentMediaItem?.mediaId == id && atStartOrSkippedPreRoll) {
-                player.seekTo(targetMs)
-                catchUpPending = true
-                scheduleSkips()
+                val atStartOrSkippedPreRoll = player.currentPosition < 1_000 ||
+                    (lastSkippedSegment == (id to 0L) && targetMs > player.currentPosition)
+                if (player.currentMediaItem?.mediaId == id && atStartOrSkippedPreRoll) {
+                    player.seekTo(targetMs)
+                    catchUpPending = true
+                    scheduleSkips()
+                }
+            } finally {
+                if (resumingId == id) resumingId = null
             }
         }
     }
@@ -343,6 +354,7 @@ class PlaybackService : MediaLibraryService() {
     private fun savePosition() {
         if (player.playbackState == Player.STATE_ENDED) return
         val id = player.currentMediaItem?.mediaId ?: return
+        if (id == resumingId) return
         val position = player.currentPosition
         val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET }
         lastSavedProgress = id to position
