@@ -92,7 +92,7 @@ class EpisodeProgressTest {
             AdSegment(id = 1, episodeId = "e1", startMs = 10_000, endMs = 70_000, source = "marker", confidence = 0.9f),
             AdSegment(id = 2, episodeId = "e1", startMs = 120_000, endMs = 150_000, source = "transcript", confidence = 0.45f)
         )
-        assertEquals("2 ad breaks detected \u2022 1m set to skip", formatAdSummary(segments, autoSkip = true))
+        assertEquals("2 ad breaks detected \u2022 1m will auto-skip", formatAdSummary(segments, autoSkip = true))
         assertEquals("2 ad breaks detected \u2022 1m 30s total", formatAdSummary(segments, autoSkip = false))
         assertEquals("1 ad break detected \u2022 30s total", formatAdSummary(listOf(segments.last())))
     }

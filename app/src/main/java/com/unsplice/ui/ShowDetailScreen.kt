@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -121,6 +123,7 @@ internal fun ShowDetailScreen(
     onToggleSearch: () -> Unit,
     onQueryChange: (String) -> Unit,
     onToggleSort: () -> Unit,
+    onSelectSort: (Boolean) -> Unit = {},
     onToggleNotes: (String) -> Unit,
     onToggleSegments: (String) -> Unit,
     onToggleStar: (Episode) -> Unit,
@@ -142,11 +145,12 @@ internal fun ShowDetailScreen(
 ) {
     val auraColor = rememberPodcastAuraColor(podcast.title, podcast.artworkUrl)
     var showMenuOpen by remember { mutableStateOf(false) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(UnspliceMidnight)
+                .background(UnspliceInk)
                 .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -165,13 +169,13 @@ internal fun ShowDetailScreen(
                 onClick = onRefresh,
                 enabled = !refreshing,
                 shape = CircleShape,
-                color = UnspliceMidnight.copy(alpha = 0.22f),
+                color = UnspliceInk.copy(alpha = 0.22f),
                 border = BorderStroke(1.dp, UnspliceHairline),
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (refreshing) {
-                        CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp, color = UnspliceMint)
+                        CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp, color = UnsplicePrimary)
                     } else {
                         Icon(Icons.Filled.Refresh, contentDescription = "Refresh episodes", tint = UnspliceIvory, modifier = Modifier.size(19.dp))
                     }
@@ -181,15 +185,15 @@ internal fun ShowDetailScreen(
             Surface(
                 onClick = onTogglePodcastSettings,
                 shape = CircleShape,
-                color = if (podcastSettingsOpen) UnspliceMintContainer else UnspliceMidnight.copy(alpha = 0.22f),
-                border = BorderStroke(1.dp, if (podcastSettingsOpen) UnspliceMint.copy(alpha = 0.45f) else UnspliceHairline),
-                modifier = Modifier.size(40.dp).testTag("toggle-podcast-settings")
+                color = if (podcastSettingsOpen) UnsplicePrimaryContainer else UnspliceInk.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, if (podcastSettingsOpen) UnsplicePrimary.copy(alpha = 0.45f) else UnspliceHairline),
+                modifier = Modifier.size(48.dp).testTag("toggle-podcast-settings")
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Filled.Settings,
                         contentDescription = "Podcast settings",
-                        tint = if (podcastSettingsOpen) UnspliceMint else UnspliceIvory,
+                        tint = if (podcastSettingsOpen) UnsplicePrimary else UnspliceIvory,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -230,7 +234,7 @@ internal fun ShowDetailScreen(
                             .fillMaxWidth()
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(auraColor.copy(alpha = 0.56f), UnspliceMidnight)
+                                    listOf(auraColor.copy(alpha = 0.56f), UnspliceInk)
                                 )
                             )
                             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp)
@@ -271,13 +275,13 @@ internal fun ShowDetailScreen(
                                             Modifier
                                                 .size(34.dp)
                                                 .clip(CircleShape)
-                                                .background(if (podcast.autoSkip) UnspliceMintContainer else UnspliceSurfaceBright),
+                                                .background(if (podcast.autoSkip) UnsplicePrimaryContainer else UnspliceSurfaceBright),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 Icons.Filled.Shield,
                                                 contentDescription = null,
-                                                tint = if (podcast.autoSkip) UnspliceMint else UnspliceMuted,
+                                                tint = if (podcast.autoSkip) UnsplicePrimary else UnspliceMuted,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -289,18 +293,13 @@ internal fun ShowDetailScreen(
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = UnspliceIvory
                                             )
-                                            Text(
-                                                "Detected ad breaks are skipped automatically during playback.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = UnspliceSlate
-                                            )
                                         }
                                         Switch(
                                             checked = podcast.autoSkip,
                                             onCheckedChange = { enabled -> onUpdatePodcast(podcast.copy(autoSkip = enabled)) },
                                             colors = SwitchDefaults.colors(
-                                                checkedThumbColor = UnspliceOnMint,
-                                                checkedTrackColor = UnspliceMint,
+                                                checkedThumbColor = UnspliceOnPrimary,
+                                                checkedTrackColor = UnsplicePrimary,
                                                 uncheckedThumbColor = UnspliceSlate,
                                                 uncheckedTrackColor = UnspliceSurfaceBright,
                                                 uncheckedBorderColor = UnspliceOutline
@@ -323,17 +322,34 @@ internal fun ShowDetailScreen(
                                             fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.padding(bottom = 4.dp)
                                         )
-                                        SettingValueRow("Skip intro", "${podcast.skipIntroSec}s") {
-                                            val next = nextCycleInt(podcast.skipIntroSec, listOf(0, 15, 30, 45, 60))
-                                            onUpdatePodcast(podcast.copy(skipIntroSec = next))
-                                        }
-                                        SettingValueRow("Skip outro", "${podcast.skipOutroSec}s") {
-                                            val next = nextCycleInt(podcast.skipOutroSec, listOf(0, 15, 30, 45, 60))
-                                            onUpdatePodcast(podcast.copy(skipOutroSec = next))
-                                        }
-                                        SettingValueRow("Playback speed", podcast.customSpeed?.let { "${it}x" } ?: "Default") {
-                                            onUpdatePodcast(podcast.copy(customSpeed = nextCustomSpeed(podcast.customSpeed)))
-                                        }
+                                        SettingValueRow(
+                                            label = "Skip intro",
+                                            value = "${podcast.skipIntroSec}s",
+                                            options = listOf(0, 15, 30, 45, 60).map { "${it}s" },
+                                            onSelectOption = { selected ->
+                                                onUpdatePodcast(podcast.copy(skipIntroSec = selected.dropLast(1).toInt()))
+                                            }
+                                        )
+                                        SettingValueRow(
+                                            label = "Skip outro",
+                                            value = "${podcast.skipOutroSec}s",
+                                            options = listOf(0, 15, 30, 45, 60).map { "${it}s" },
+                                            onSelectOption = { selected ->
+                                                onUpdatePodcast(podcast.copy(skipOutroSec = selected.dropLast(1).toInt()))
+                                            }
+                                        )
+                                        SettingValueRow(
+                                            label = "Playback speed",
+                                            value = podcast.customSpeed?.let { "${it}x" } ?: "Default",
+                                            options = listOf("Default", "1.2x", "1.5x", "2.0x"),
+                                            onSelectOption = { selected ->
+                                                onUpdatePodcast(
+                                                    podcast.copy(
+                                                        customSpeed = if (selected == "Default") null else selected.dropLast(1).toFloat()
+                                                    )
+                                                )
+                                            }
+                                        )
                                         Row(
                                             Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = 4.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -344,8 +360,8 @@ internal fun ShowDetailScreen(
                                                 checked = podcast.autoDownload,
                                                 onCheckedChange = { enabled -> onUpdatePodcast(podcast.copy(autoDownload = enabled)) },
                                                 colors = SwitchDefaults.colors(
-                                                    checkedThumbColor = UnspliceOnMint,
-                                                    checkedTrackColor = UnspliceMint,
+                                                    checkedThumbColor = UnspliceOnPrimary,
+                                                    checkedTrackColor = UnsplicePrimary,
                                                     uncheckedThumbColor = UnspliceSlate,
                                                     uncheckedTrackColor = UnspliceSurfaceBright,
                                                     uncheckedBorderColor = UnspliceOutline
@@ -360,7 +376,7 @@ internal fun ShowDetailScreen(
                 }
             }
             stickyHeader(key = "episode-filters") {
-                Column(Modifier.background(UnspliceMidnight)) {
+                Column(Modifier.background(UnspliceInk)) {
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -380,19 +396,13 @@ internal fun ShowDetailScreen(
                                 )
                             }
                         }
-                        IconButton(onClick = onToggleSearch) {
-                            Icon(
-                                if (episodeSearchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                                contentDescription = "Search episodes",
-                                tint = if (episodeSearchOpen) UnspliceMint else UnspliceSlate
-                            )
-                        }
+                        Box {
                         Surface(
-                            onClick = onToggleSort,
+                            onClick = { sortMenuOpen = true },
                             shape = RoundedCornerShape(50),
                             color = UnspliceSurface,
                             border = BorderStroke(1.dp, UnspliceHairline),
-                            modifier = Modifier.height(40.dp).testTag("sort-episodes")
+                            modifier = Modifier.height(48.dp).testTag("sort-episodes")
                         ) {
                             Row(
                                 Modifier.padding(horizontal = 12.dp),
@@ -401,21 +411,34 @@ internal fun ShowDetailScreen(
                                 Icon(
                                     Icons.Filled.SwapVert,
                                     contentDescription = if (oldestFirst) "Sorted oldest first" else "Sorted newest first",
-                                    tint = if (oldestFirst) UnspliceMint else UnspliceSlate,
+                                    tint = if (oldestFirst) UnsplicePrimary else UnspliceSlate,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     if (oldestFirst) "Oldest" else "Newest",
                                     style = MaterialTheme.typography.labelMedium.tabular(),
-                                    color = if (oldestFirst) UnspliceMint else UnspliceSlate,
+                                    color = if (oldestFirst) UnsplicePrimary else UnspliceSlate,
                                     maxLines = 1,
                                     softWrap = false
                                 )
                             }
                         }
+                        DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Newest first") },
+                                leadingIcon = if (!oldestFirst) { { Icon(Icons.Filled.Check, contentDescription = null, tint = UnsplicePrimary) } } else { null },
+                                onClick = { sortMenuOpen = false; onSelectSort(false) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Oldest first") },
+                                leadingIcon = if (oldestFirst) { { Icon(Icons.Filled.Check, contentDescription = null, tint = UnsplicePrimary) } } else { null },
+                                onClick = { sortMenuOpen = false; onSelectSort(true) }
+                            )
+                        }
+                        }
                     }
-                    AnimatedVisibility(visible = episodeSearchOpen) {
+                    Column {
                         UnspliceSearchField(
                             value = episodeQuery,
                             onValueChange = onQueryChange,
@@ -527,8 +550,8 @@ private fun EpisodeCard(
             SwipeAction(
                 icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                 label = "Up Next",
-                tint = UnspliceMint,
-                background = UnspliceMintContainer,
+                tint = UnsplicePrimary,
+                background = UnsplicePrimaryContainer,
                 onTrigger = onAddToQueue
             )
         },
@@ -536,16 +559,16 @@ private fun EpisodeCard(
             SwipeAction(
                 icon = Icons.Filled.Unarchive,
                 label = "Restore",
-                tint = UnspliceMint,
-                background = UnspliceMintContainer,
+                tint = UnsplicePrimary,
+                background = UnsplicePrimaryContainer,
                 onTrigger = onRestore
             )
         } else {
             SwipeAction(
                 icon = Icons.Filled.Archive,
                 label = "Archive",
-                tint = UnspliceAmber,
-                background = UnspliceAmberContainer,
+                tint = UnspliceTangerine,
+                background = UnspliceTangerineContainer,
                 onTrigger = onArchive
             )
         }
@@ -569,13 +592,13 @@ private fun EpisodeCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (episode.finished) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = UnspliceMint, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = UnsplicePrimary, modifier = Modifier.size(14.dp))
                     }
                     if (details.isNotEmpty()) {
                         Text(
                             details.joinToString(" \u2022 "),
                             style = MaterialTheme.typography.labelMedium.tabular(),
-                            color = if (episode.finished) UnspliceMint.copy(alpha = 0.85f) else UnspliceSlate,
+                            color = if (episode.finished) UnsplicePrimary.copy(alpha = 0.85f) else UnspliceSlate,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("episode-details-${episode.id}")
@@ -646,17 +669,25 @@ private fun EpisodeCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        if (notesExpanded) "Hide show notes" else "Show notes",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = UnspliceSlate,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onToggleNotes)
-                            .padding(vertical = 2.dp)
-                            .testTag("notes-${episode.id}")
-                    )
+                    TextButton(
+                        onClick = onToggleNotes,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("notes-${episode.id}")
+                    ) {
+                        Text(
+                            if (notesExpanded) "Hide show notes" else "Show notes",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = UnspliceSlate,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            if (notesExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = UnspliceSlate,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                     if (hasTranscript && episode.status == "READY") {
                         StatusPill(
                             text = "View transcript",
@@ -664,6 +695,7 @@ private fun EpisodeCard(
                             contentColor = UnspliceIvory,
                             borderColor = UnspliceHairline,
                             icon = Icons.Filled.Subtitles,
+                            minHeight = 48.dp,
                             modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onOpenTranscript)
                         )
                     }
@@ -706,6 +738,7 @@ private fun EpisodeCard(
                     contentColor = UnspliceIvory,
                     borderColor = UnspliceHairline,
                     icon = Icons.Filled.Subtitles,
+                            minHeight = 48.dp,
                     modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onOpenTranscript)
                 )
             }
@@ -720,7 +753,7 @@ private fun EpisodeCard(
                 Text(
                     statusText,
                     style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = UnspliceMint,
+                    color = UnsplicePrimary,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.testTag("episode-progress-${episode.id}")
                 )
@@ -735,10 +768,11 @@ private fun EpisodeCard(
                 if (epSegments.isNotEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = UnspliceAmberContainer,
-                        border = BorderStroke(1.dp, UnspliceAmber.copy(alpha = 0.28f)),
+                        color = UnspliceTangerineContainer,
+                        border = BorderStroke(1.dp, UnspliceTangerine.copy(alpha = 0.28f)),
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
+                            .heightIn(min = 48.dp)
                             .clickable(onClick = onToggleSegments)
                             .testTag("toggle-segments-${episode.id}")
                     ) {
@@ -746,11 +780,11 @@ private fun EpisodeCard(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Filled.FastForward, contentDescription = null, tint = UnspliceAmber, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Filled.FastForward, contentDescription = null, tint = UnspliceTangerine, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 formatAdSummary(epSegments, autoSkip).orEmpty(),
-                                color = UnspliceAmber,
+                                color = UnspliceTangerine,
                                 style = MaterialTheme.typography.labelMedium.tabular(),
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f, fill = false)
@@ -761,7 +795,7 @@ private fun EpisodeCard(
                             Icon(
                                 Icons.Filled.ExpandMore,
                                 contentDescription = if (segmentsExpanded) "Hide ad segments" else "Show ad segments",
-                                tint = UnspliceAmber,
+                                tint = UnspliceTangerine,
                                 modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = chevronTurn }
                             )
                         }
@@ -774,11 +808,11 @@ private fun EpisodeCard(
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                         ) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AdBreakLegend()
                                 epSegments.forEachIndexed { idx, seg ->
                                     if (idx > 0) HorizontalDivider(color = UnspliceHairline)
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        val manual = if (seg.confidence < AUTO_SKIP_CONFIDENCE) " • manual skip" else ""
-                                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
                                             Text(
                                                 "${formatTime(seg.startMs)} – ${formatTime(seg.endMs)}",
                                                 style = MaterialTheme.typography.bodySmall.tabular(),
@@ -788,7 +822,7 @@ private fun EpisodeCard(
                                                 softWrap = false
                                             )
                                             Text(
-                                                "${formatAdSegmentLabel(seg.source)}$manual",
+                                                "${formatAdSegmentLabel(seg.source)} • ${adBreakOutcomeLabel(seg)}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = UnspliceSlate,
                                                 maxLines = 1,
@@ -797,6 +831,7 @@ private fun EpisodeCard(
                                         }
                                         FilledTonalButton(
                                             onClick = { onKeepSegment(seg) },
+                                            modifier = Modifier.heightIn(min = 48.dp),
                                             shape = RoundedCornerShape(50),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                             colors = ButtonDefaults.filledTonalButtonColors(
@@ -843,7 +878,7 @@ private fun EpisodeCard(
                     onClick = onPlay,
                     shape = RoundedCornerShape(50),
                     contentPadding = PaddingValues(start = 14.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = UnspliceMint, contentColor = UnspliceOnMint)
+                    colors = ButtonDefaults.buttonColors(containerColor = UnsplicePrimary, contentColor = UnspliceOnPrimary)
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
@@ -900,7 +935,7 @@ private fun EpisodeCard(
                 Spacer(Modifier.weight(1f))
                 if (!isNextInQueue) {
                     IconButton(
-                        modifier = Modifier.size(44.dp).testTag("play-next-${episode.title}"),
+                        modifier = Modifier.size(48.dp).testTag("play-next-${episode.title}"),
                         onClick = onPlayNext
                     ) {
                         Icon(
@@ -912,7 +947,7 @@ private fun EpisodeCard(
                 }
                 if (!inQueue) {
                     IconButton(
-                        modifier = Modifier.size(44.dp).testTag("add-${episode.title}"),
+                        modifier = Modifier.size(48.dp).testTag("add-${episode.title}"),
                         onClick = onAddToQueue
                     ) {
                         Icon(
@@ -924,7 +959,7 @@ private fun EpisodeCard(
                 }
                 if (!isWorking && downloaded) {
                     IconButton(
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(48.dp),
                         onClick = onDeleteDownload
                     ) {
                         Icon(

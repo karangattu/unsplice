@@ -47,9 +47,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -142,7 +144,7 @@ internal fun SwipeActionBox(
     key: Any,
     rightAction: SwipeAction? = null,
     leftAction: SwipeAction? = null,
-    threshold: Float = 160f,
+    threshold: Dp = 56.dp,
     shape: Shape = RoundedCornerShape(18.dp),
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
@@ -152,8 +154,13 @@ internal fun SwipeActionBox(
     val haptics = LocalHapticFeedback.current
     val currentRight by rememberUpdatedState(rightAction)
     val currentLeft by rememberUpdatedState(leftAction)
-    val minDrag = if (leftAction != null) -220f else 0f
-    val maxDrag = if (rightAction != null) 220f else 0f
+    // Thresholds are specified in dp so the physical swipe distance is the same on every
+    // screen density; drag gestures report raw pixels.
+    val density = LocalDensity.current
+    val thresholdPx = with(density) { threshold.toPx() }
+    val maxDragPx = with(density) { 80.dp.toPx() }
+    val minDrag = if (leftAction != null) -maxDragPx else 0f
+    val maxDrag = if (rightAction != null) maxDragPx else 0f
 
     val activeDir = when {
         swipe.value > 4f && rightAction != null -> SwipeDirection.Right
@@ -165,13 +172,13 @@ internal fun SwipeActionBox(
         SwipeDirection.Left -> leftAction
         SwipeDirection.None -> null
     }
-    val crossed = swipeDirectionAt(swipe.value, threshold, rightAction != null, leftAction != null) != SwipeDirection.None
+    val crossed = swipeDirectionAt(swipe.value, thresholdPx, rightAction != null, leftAction != null) != SwipeDirection.None
     val iconScale by animateFloatAsState(
         targetValue = if (crossed) 1.18f else 0.85f,
         animationSpec = UnspliceMotion.pop(),
         label = "swipeActionScale"
     )
-    val backdropAlpha = (abs(swipe.value) / threshold).coerceIn(0f, 1f)
+    val backdropAlpha = (abs(swipe.value) / thresholdPx).coerceIn(0f, 1f)
 
     Box(modifier = modifier) {
         if (activeAction != null && backdropAlpha > 0.01f) {
@@ -220,7 +227,7 @@ internal fun SwipeActionBox(
         }
         Box(
             modifier = Modifier
-                .offset { IntOffset((swipe.value.coerceIn(-140f, 140f) * 0.45f).roundToInt(), 0) }
+                .offset { IntOffset((swipe.value.coerceIn(-maxDragPx, maxDragPx) * 0.45f).roundToInt(), 0) }
                 .pointerInput(key, rightAction != null, leftAction != null) {
                     var travelled = 0f
                     var wasCrossed = false
@@ -231,7 +238,7 @@ internal fun SwipeActionBox(
                         },
                         onDragCancel = { scope.launch { swipe.animateTo(0f, UnspliceMotion.pop()) } },
                         onDragEnd = {
-                            when (swipeDirectionAt(travelled, threshold, currentRight != null, currentLeft != null)) {
+                            when (swipeDirectionAt(travelled, thresholdPx, currentRight != null, currentLeft != null)) {
                                 SwipeDirection.Right -> currentRight?.onTrigger?.invoke()
                                 SwipeDirection.Left -> currentLeft?.onTrigger?.invoke()
                                 SwipeDirection.None -> Unit
@@ -240,7 +247,7 @@ internal fun SwipeActionBox(
                         },
                         onHorizontalDrag = { _, dragAmount ->
                             travelled = (travelled + dragAmount).coerceIn(minDrag, maxDrag)
-                            val nowCrossed = swipeDirectionAt(travelled, threshold, currentRight != null, currentLeft != null) != SwipeDirection.None
+                            val nowCrossed = swipeDirectionAt(travelled, thresholdPx, currentRight != null, currentLeft != null) != SwipeDirection.None
                             if (nowCrossed && !wasCrossed) {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             }

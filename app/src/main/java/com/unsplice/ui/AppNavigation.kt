@@ -35,6 +35,7 @@ internal sealed interface Screen {
     data object Discover : Screen { override val depth = 1 }
     data object UpNext : Screen { override val depth = 2 }
     data class Show(val podcastId: String) : Screen { override val depth = 3 }
+    data object Settings : Screen { override val depth = 4 }
 }
 
 /**
@@ -76,11 +77,11 @@ internal fun NavDestinationIcon(destination: String, icon: ImageVector, upcoming
                     enter = scaleIn(UnspliceMotion.pop()) + fadeIn(tween(UnspliceMotion.Quick)),
                     exit = scaleOut(tween(UnspliceMotion.Quick)) + fadeOut(tween(UnspliceMotion.Quick))
                 ) {
-                    Badge(containerColor = UnspliceMint, contentColor = UnspliceOnMint) {
+                    Badge(containerColor = UnsplicePrimary, contentColor = UnspliceOnPrimary) {
                         RollingCountText(
                             count = upcomingCount,
                             style = MaterialTheme.typography.labelSmall.tabular(),
-                            color = UnspliceOnMint
+                            color = UnspliceOnPrimary
                         )
                     }
                 }
@@ -114,9 +115,9 @@ internal fun MainNavigationRail(
                 icon = { NavDestinationIcon(destination, icon, upcomingCount) },
                 label = { Text(label, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal) },
                 colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = UnspliceMint,
-                    selectedTextColor = UnspliceMint,
-                    indicatorColor = UnspliceMint.copy(alpha = 0.14f),
+                    selectedIconColor = UnsplicePrimary,
+                    selectedTextColor = UnsplicePrimary,
+                    indicatorColor = UnsplicePrimary.copy(alpha = 0.14f),
                     unselectedIconColor = UnspliceMuted,
                     unselectedTextColor = UnspliceMuted
                 )

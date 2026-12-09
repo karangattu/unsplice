@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -52,6 +53,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,7 +73,8 @@ internal fun QueueTab(
     onFinishItem: (String) -> Unit,
     onRemoveItem: (String) -> Unit,
     canClearPlayed: Boolean,
-    onClearPlayed: () -> Unit
+    onClearPlayed: () -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
@@ -82,6 +85,9 @@ internal fun QueueTab(
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Up Next", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = UnspliceSlate)
+                }
                 TextButton(
                     onClick = onClearPlayed,
                     enabled = canClearPlayed,
@@ -125,7 +131,7 @@ internal fun QueueTab(
                         val finishItem by rememberUpdatedState { onFinishItem(id) }
                         val cardBrush = if (isCurrent) {
                             Brush.horizontalGradient(
-                                listOf(UnspliceMintContainer.copy(alpha = 0.55f), UnspliceSurfaceElevated)
+                                listOf(UnsplicePrimaryContainer.copy(alpha = 0.55f), UnspliceSurfaceElevated)
                             )
                         } else {
                             null
@@ -138,8 +144,8 @@ internal fun QueueTab(
                             leftAction = SwipeAction(
                                 icon = Icons.Filled.CheckCircle,
                                 label = "Done",
-                                tint = UnspliceMint,
-                                background = UnspliceMintContainer,
+                                tint = UnsplicePrimary,
+                                background = UnsplicePrimaryContainer,
                                 onTrigger = { finishItem() }
                             )
                         ) {
@@ -153,8 +159,8 @@ internal fun QueueTab(
                                 border = BorderStroke(
                                     1.dp,
                                     when {
-                                        isDragging -> UnspliceMint
-                                        isCurrent -> UnspliceMint.copy(alpha = 0.35f)
+                                        isDragging -> UnsplicePrimary
+                                        isCurrent -> UnsplicePrimary.copy(alpha = 0.35f)
                                         else -> UnspliceHairline
                                     }
                                 ),
@@ -181,7 +187,7 @@ internal fun QueueTab(
                                         Text(
                                             "CURRENT EPISODE",
                                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                                            color = UnspliceMint,
+                                            color = UnsplicePrimary,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(bottom = 2.dp)
                                         )
@@ -202,12 +208,29 @@ internal fun QueueTab(
                                             modifier = Modifier.padding(top = 3.dp)
                                         )
                                     }
+                                    val queueMeta = listOfNotNull(
+                                        episode?.durationMs?.takeIf { it > 0 }?.let { formatCompactDuration(it) },
+                                        if (episode != null && !episode.finished && episode.durationMs != null && episode.positionMs > 0) {
+                                            "${formatCompactDuration((episode.durationMs - episode.positionMs).coerceAtLeast(0))} left"
+                                        } else {
+                                            null
+                                        }
+                                    ).joinToString(" • ")
+                                    if (queueMeta.isNotEmpty()) {
+                                        Text(
+                                            queueMeta,
+                                            style = MaterialTheme.typography.bodySmall.tabular(),
+                                            color = UnspliceSlate,
+                                            modifier = Modifier.padding(top = 2.dp)
+                                        )
+                                    }
                                 }
                                 if (canReorder) {
                                     Box(
                                         modifier = Modifier
                                             .size(48.dp)
                                             .testTag("reorder-$title")
+                                        .semantics { contentDescription = "Reorder $title" }
                                             .draggableHandle(
                                                 onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
                                             ),
@@ -216,7 +239,7 @@ internal fun QueueTab(
                                         Icon(
                                             Icons.Filled.DragIndicator,
                                             contentDescription = null,
-                                            tint = if (isDragging) UnspliceMint else UnspliceMuted
+                                            tint = if (isDragging) UnsplicePrimary else UnspliceMuted
                                         )
                                     }
                                 }
@@ -293,7 +316,7 @@ private fun QueueEpisodeActions(
             }
             DropdownMenuItem(
                 text = { Text("Mark finished") },
-                leadingIcon = { Icon(Icons.Filled.Check, contentDescription = null, tint = UnspliceMint) },
+                leadingIcon = { Icon(Icons.Filled.Check, contentDescription = null, tint = UnsplicePrimary) },
                 onClick = { expanded = false; onFinish() }
             )
             DropdownMenuItem(

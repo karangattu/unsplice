@@ -27,6 +27,7 @@ internal fun ShowDetailRoute(
     nextEpisodeId: String?,
     onBack: () -> Unit,
     onToggleSort: () -> Unit,
+    onSelectSort: (Boolean) -> Unit = {},
     onPlayEpisode: (Episode, Podcast) -> Unit,
     onPlayNext: (Episode, Podcast) -> Unit,
     onAddToQueue: (Episode, Podcast) -> Unit,
@@ -105,6 +106,7 @@ internal fun ShowDetailRoute(
         },
         onQueryChange = { episodeQuery = it },
         onToggleSort = onToggleSort,
+        onSelectSort = onSelectSort,
         onToggleNotes = { id ->
             expandedNotesEpisodes = if (id in expandedNotesSet) expandedNotesEpisodes - id else expandedNotesEpisodes + id
         },

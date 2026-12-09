@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -62,7 +65,11 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
@@ -80,6 +87,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -89,6 +98,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,7 +128,7 @@ internal fun MiniPlayerBar(
 ) {
     // The border warms to amber while an ad break is playing and cools again afterwards.
     val borderColor by animateColorAsState(
-        targetValue = if (currentAd != null) UnspliceAmber.copy(alpha = 0.55f) else UnspliceHairline,
+        targetValue = if (currentAd != null) UnspliceTangerine.copy(alpha = 0.55f) else UnspliceHairline,
         animationSpec = tween(UnspliceMotion.Standard),
         label = "miniPlayerBorder"
     )
@@ -173,7 +183,7 @@ internal fun MiniPlayerBar(
                         Text(
                             formatAdRemainingLabel(currentAd, readPosition()),
                             style = MaterialTheme.typography.labelSmall.tabular(),
-                            color = UnspliceAmber,
+                            color = UnspliceTangerine,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -197,7 +207,7 @@ internal fun MiniPlayerBar(
                         containerColor = UnspliceSurfaceBright,
                         contentColor = UnspliceIvory
                     ),
-                    modifier = Modifier.size(38.dp).pressScale(playInteractions)
+                    modifier = Modifier.size(48.dp).pressScale(playInteractions)
                 ) {
                     AnimatedIcon(playing) { isPlaying ->
                         Icon(
@@ -207,7 +217,7 @@ internal fun MiniPlayerBar(
                         )
                     }
                 }
-                IconButton(onClick = onExpand, modifier = Modifier.size(38.dp)) {
+                IconButton(onClick = onExpand, modifier = Modifier.size(48.dp)) {
                     Icon(
                         Icons.Filled.ExpandLess,
                         contentDescription = "Expand player",
@@ -239,10 +249,11 @@ internal fun MiniPlayerBar(
                         FilledTonalButton(
                             onClick = { onSkipAd(currentAd) },
                             shape = RoundedCornerShape(50),
+                            modifier = Modifier.heightIn(min = 48.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = UnspliceAmberContainer,
-                                contentColor = UnspliceAmber
+                                containerColor = UnspliceTangerineContainer,
+                                contentColor = UnspliceTangerine
                             )
                         ) {
                             Icon(Icons.Filled.FastForward, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -254,12 +265,13 @@ internal fun MiniPlayerBar(
                         OutlinedButton(
                             onClick = onUndoSkip,
                             shape = RoundedCornerShape(50),
+                            modifier = Modifier.heightIn(min = 48.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                            border = BorderStroke(1.dp, UnspliceMint.copy(alpha = 0.45f))
+                            border = BorderStroke(1.dp, UnsplicePrimary.copy(alpha = 0.45f))
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, tint = UnspliceMint, modifier = Modifier.size(15.dp))
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, tint = UnsplicePrimary, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Undo skip", color = UnspliceMint, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                            Text("Undo skip", color = UnsplicePrimary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -268,7 +280,7 @@ internal fun MiniPlayerBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun NowPlayingSheet(
     visible: Boolean,
@@ -302,6 +314,8 @@ internal fun NowPlayingSheet(
     onToggleTrimSilence: () -> Unit,
     onToggleVoiceBoost: () -> Unit,
     onCycleSleepTimer: () -> Unit,
+    onSelectSpeed: (Float) -> Unit = {},
+    onSelectSleepTimer: (String) -> Unit = {},
     onToggleAutoSkip: () -> Unit,
     onToggleChapters: () -> Unit,
     onShowAdBreaks: () -> Unit,
@@ -329,16 +343,17 @@ internal fun NowPlayingSheet(
         // pulled far enough to close.
         val dragY = remember { Animatable(0f) }
         val scope = rememberCoroutineScope()
+        val dismissThresholdPx = with(LocalDensity.current) { 140.dp.toPx() }
         LaunchedEffect(visible) { if (visible) dragY.snapTo(0f) }
         Surface(
-            color = UnspliceMidnight,
+            color = UnspliceInk,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { translationY = dragY.value }
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onDragEnd = {
-                            if (dragY.value > 140f) onCollapse()
+                            if (dragY.value > dismissThresholdPx) onCollapse()
                             else scope.launch { dragY.animateTo(0f, UnspliceMotion.pop()) }
                         },
                         onDragCancel = { scope.launch { dragY.animateTo(0f, UnspliceMotion.pop()) } },
@@ -355,8 +370,8 @@ internal fun NowPlayingSheet(
                         Brush.verticalGradient(
                             0.0f to auraColor.copy(alpha = 0.90f),
                             0.45f to auraColor.copy(alpha = 0.28f),
-                            0.78f to UnspliceMidnight,
-                            1.0f to UnspliceMidnight
+                            0.78f to UnspliceInk,
+                            1.0f to UnspliceInk
                         )
                     )
                     .statusBarsPadding()
@@ -364,7 +379,7 @@ internal fun NowPlayingSheet(
             ) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val widePlayer = maxWidth >= 700.dp
-                    val artSize = if (widePlayer) 240.dp else minOf(228.dp, maxHeight * 0.30f)
+                    val artSize = if (widePlayer) 240.dp else minOf(168.dp, maxHeight * 0.22f)
                     val artBoxSize = artSize + 24.dp
 
                     @Composable
@@ -410,7 +425,7 @@ internal fun NowPlayingSheet(
                                 .size(artBoxSize)
                                 .background(
                                     Brush.radialGradient(
-                                        listOf(auraColor.copy(alpha = 0.55f), UnspliceMint.copy(alpha = 0.10f), Color.Transparent)
+                                        listOf(auraColor.copy(alpha = 0.55f), UnsplicePrimary.copy(alpha = 0.10f), Color.Transparent)
                                     ),
                                     CircleShape
                                 )
@@ -458,7 +473,7 @@ internal fun NowPlayingSheet(
                                 Text(
                                     artistName,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = UnspliceMint,
+                                    color = UnsplicePrimary,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -479,10 +494,10 @@ internal fun NowPlayingSheet(
                                 Spacer(Modifier.height(14.dp))
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
-                                    color = if (currentAd != null) UnspliceAmberContainer.copy(alpha = 0.9f) else UnspliceMintContainer.copy(alpha = 0.7f),
+                                    color = if (currentAd != null) UnspliceTangerineContainer.copy(alpha = 0.9f) else UnsplicePrimaryContainer.copy(alpha = 0.7f),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (currentAd != null) UnspliceAmber.copy(alpha = 0.35f) else UnspliceMint.copy(alpha = 0.35f)
+                                        if (currentAd != null) UnspliceTangerine.copy(alpha = 0.35f) else UnsplicePrimary.copy(alpha = 0.35f)
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -494,7 +509,7 @@ internal fun NowPlayingSheet(
                                         Text(
                                             if (currentAd != null) formatAdRemainingLabel(currentAd, position) else "Skipped ad segment",
                                             style = MaterialTheme.typography.labelMedium.tabular(),
-                                            color = if (currentAd != null) UnspliceAmber else UnspliceMint,
+                                            color = if (currentAd != null) UnspliceTangerine else UnsplicePrimary,
                                             fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.weight(1f)
                                         )
@@ -502,10 +517,11 @@ internal fun NowPlayingSheet(
                                             FilledTonalButton(
                                                 onClick = { onSkipAd(currentAd) },
                                                 shape = RoundedCornerShape(50),
+                                                modifier = Modifier.heightIn(min = 48.dp),
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                                 colors = ButtonDefaults.filledTonalButtonColors(
-                                                    containerColor = UnspliceAmber,
-                                                    contentColor = UnspliceOnAmber
+                                                    containerColor = UnspliceTangerine,
+                                                    contentColor = UnspliceOnTangerine
                                                 )
                                             ) {
                                                 Icon(Icons.Filled.FastForward, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -517,12 +533,13 @@ internal fun NowPlayingSheet(
                                             OutlinedButton(
                                                 onClick = onUndoSkip,
                                                 shape = RoundedCornerShape(50),
+                                                modifier = Modifier.heightIn(min = 48.dp),
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                                border = BorderStroke(1.dp, UnspliceMint.copy(alpha = 0.5f))
+                                                border = BorderStroke(1.dp, UnsplicePrimary.copy(alpha = 0.5f))
                                             ) {
-                                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, tint = UnspliceMint, modifier = Modifier.size(15.dp))
+                                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, tint = UnsplicePrimary, modifier = Modifier.size(15.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("Undo skip", color = UnspliceMint, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                                                Text("Undo skip", color = UnsplicePrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                                             }
                                         }
                                     }
@@ -546,8 +563,8 @@ internal fun NowPlayingSheet(
                                 onClick = onTogglePlayPause,
                                 interactionSource = playInteractions,
                                 colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = UnspliceMint,
-                                    contentColor = UnspliceOnMint
+                                    containerColor = UnsplicePrimary,
+                                    contentColor = UnspliceOnPrimary
                                 ),
                                 modifier = Modifier.size(72.dp).pressScale(playInteractions, pressedScale = 0.9f)
                             ) {
@@ -589,10 +606,10 @@ internal fun NowPlayingSheet(
                                             Modifier
                                                 .size(34.dp)
                                                 .clip(CircleShape)
-                                                .background(UnspliceAmberContainer),
+                                                .background(UnspliceTangerineContainer),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Filled.FastForward, contentDescription = null, tint = UnspliceAmber, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Filled.FastForward, contentDescription = null, tint = UnspliceTangerine, modifier = Modifier.size(18.dp))
                                         }
                                         Column(Modifier.weight(1f)) {
                                             Text("Ad breaks", style = MaterialTheme.typography.labelLarge, color = UnspliceIvory)
@@ -619,6 +636,8 @@ internal fun NowPlayingSheet(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        var speedMenuOpen by remember { mutableStateOf(false) }
+                                        var sleepMenuOpen by remember { mutableStateOf(false) }
                                         Row(
                                             Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -632,40 +651,80 @@ internal fun NowPlayingSheet(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 IconButton(
-                                                    modifier = Modifier.size(44.dp).testTag("speed-down"),
+                                                    modifier = Modifier.size(48.dp).testTag("speed-down"),
                                                     onClick = { onStepSpeed(-0.1f) }
                                                 ) {
                                                     Icon(Icons.Filled.Remove, contentDescription = "Decrease speed", tint = UnspliceIvory, modifier = Modifier.size(16.dp))
                                                 }
-                                                Text(
-                                                    "${speed}x",
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = UnspliceMint,
-                                                    style = MaterialTheme.typography.labelLarge.tabular(),
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    modifier = Modifier
-                                                        .clickable(onClick = onCycleSpeed)
-                                                        .padding(horizontal = 8.dp)
-                                                )
+                                                Box {
+                                                    TextButton(
+                                                        onClick = { speedMenuOpen = true },
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                        modifier = Modifier.heightIn(min = 48.dp)
+                                                    ) {
+                                                        Text(
+                                                            "${speed}x",
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = UnsplicePrimary,
+                                                            style = MaterialTheme.typography.labelLarge.tabular(),
+                                                            maxLines = 1,
+                                                            softWrap = false
+                                                        )
+                                                    }
+                                                    DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
+                                                        listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f).forEach { option ->
+                                                            val optionLabel = if (option % 1f == 0f) "${option.toInt()}x" else "${option}x"
+                                                            DropdownMenuItem(
+                                                                text = { Text(optionLabel) },
+                                                                leadingIcon = if (kotlin.math.abs(option - speed) < 0.001f) {
+                                                                    { Icon(Icons.Filled.Check, contentDescription = null, tint = UnsplicePrimary) }
+                                                                } else {
+                                                                    null
+                                                                },
+                                                                onClick = {
+                                                                    speedMenuOpen = false
+                                                                    onSelectSpeed(option)
+                                                                }
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 IconButton(
-                                                    modifier = Modifier.size(44.dp).testTag("speed-up"),
+                                                    modifier = Modifier.size(48.dp).testTag("speed-up"),
                                                     onClick = { onStepSpeed(0.1f) }
                                                 ) {
                                                     Icon(Icons.Filled.Add, contentDescription = "Increase speed", tint = UnspliceIvory, modifier = Modifier.size(16.dp))
                                                 }
                                             }
-                                            UnspliceFilterChip(
-                                                selected = sleepLabel != "Off",
-                                                label = "Sleep: $sleepLabel",
-                                                leadingIcon = Icons.Filled.Bedtime,
-                                                onClick = onCycleSleepTimer
-                                            )
+                                            Box {
+                                                UnspliceFilterChip(
+                                                    selected = sleepLabel != "Off",
+                                                    label = "Sleep: $sleepLabel",
+                                                    leadingIcon = Icons.Filled.Bedtime,
+                                                    onClick = { sleepMenuOpen = true }
+                                                )
+                                                DropdownMenu(expanded = sleepMenuOpen, onDismissRequest = { sleepMenuOpen = false }) {
+                                                    listOf("Off", "5m", "10m", "15m", "30m", "45m", "60m", "End of ep").forEach { option ->
+                                                        DropdownMenuItem(
+                                                            text = { Text(if (option == "End of ep") "End of episode" else option) },
+                                                            leadingIcon = if (option == sleepLabel) {
+                                                                { Icon(Icons.Filled.Check, contentDescription = null, tint = UnsplicePrimary) }
+                                                            } else {
+                                                                null
+                                                            },
+                                                            onClick = {
+                                                                sleepMenuOpen = false
+                                                                onSelectSleepTimer(option)
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
-                                        Row(
-                                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        FlowRow(
+                                            Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             UnspliceFilterChip(
                                                 selected = autoSkip,
@@ -695,11 +754,20 @@ internal fun NowPlayingSheet(
                                                 )
                                             }
                                             if (hasTranscript) {
-                                                UnspliceFilterChip(
-                                                    selected = false,
-                                                    label = "Transcript",
-                                                    leadingIcon = Icons.Filled.Subtitles,
-                                                    onClick = onOpenTranscript
+                                                AssistChip(
+                                                    onClick = onOpenTranscript,
+                                                    label = { Text("Transcript") },
+                                                    leadingIcon = {
+                                                        Icon(Icons.Filled.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    },
+                                                    shape = RoundedCornerShape(50),
+                                                    colors = AssistChipDefaults.assistChipColors(
+                                                        containerColor = UnspliceSurfaceElevated,
+                                                        labelColor = UnspliceSlate,
+                                                        leadingIconContentColor = UnspliceSlate
+                                                    ),
+                                                    border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = UnspliceHairline),
+                                                    modifier = Modifier.heightIn(min = 40.dp)
                                                 )
                                             }
                                         }
@@ -727,7 +795,8 @@ internal fun NowPlayingSheet(
                                                     Modifier
                                                         .fillMaxWidth()
                                                         .clip(RoundedCornerShape(10.dp))
-                                                        .background(if (isActive) UnspliceMintContainer else Color.Transparent)
+                                                        .background(if (isActive) UnsplicePrimaryContainer else Color.Transparent)
+                                                        .heightIn(min = 48.dp)
                                                         .clickable { onSeek(ch.startMs) }
                                                         .padding(horizontal = 10.dp, vertical = 6.dp),
                                                     verticalAlignment = Alignment.CenterVertically
@@ -735,7 +804,7 @@ internal fun NowPlayingSheet(
                                                     Text(
                                                         formatTime(ch.startMs),
                                                         style = MaterialTheme.typography.labelSmall.tabular(),
-                                                        color = if (isActive) UnspliceMint else UnspliceSlate,
+                                                        color = if (isActive) UnsplicePrimary else UnspliceSlate,
                                                         fontWeight = FontWeight.Bold,
                                                         modifier = Modifier.width(52.dp)
                                                     )
@@ -755,7 +824,7 @@ internal fun NowPlayingSheet(
                                                         Text(
                                                             if (skippedSeg != null) "Unskip" else "Skip",
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = UnspliceAmber,
+                                                            color = UnspliceTangerine,
                                                             maxLines = 1,
                                                             softWrap = false
                                                         )
@@ -859,6 +928,7 @@ internal fun NowPlayingSheet(
                     if (!isScanning && episodeStatus != null) {
                         FilledTonalButton(
                             onClick = onScanAds,
+                            modifier = Modifier.heightIn(min = 48.dp),
                             shape = RoundedCornerShape(50),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
@@ -871,13 +941,16 @@ internal fun NowPlayingSheet(
                             Text("Scan again")
                         }
                     }
+                    if (segments.isNotEmpty()) {
+                        AdBreakLegend(Modifier.padding(top = 2.dp))
+                    }
                     if (isScanning) {
                         val scanLabel = episodeProgress?.summary() ?: when (episodeStatus) {
                             "PROCESSING" -> "Finding ads…"
                             "DOWNLOADING" -> "Downloading episode…"
                             else -> "Queued for ad scan…"
                         }
-                        Text(scanLabel, style = MaterialTheme.typography.bodySmall.tabular(), color = UnspliceMint, fontWeight = FontWeight.Medium)
+                        Text(scanLabel, style = MaterialTheme.typography.bodySmall.tabular(), color = UnsplicePrimary, fontWeight = FontWeight.Medium)
                         UnspliceProgressBar(fraction = episodeProgress?.percent?.let { it / 100f }, height = 4.dp)
                     } else if (segments.isEmpty()) {
                         Text(
@@ -896,14 +969,13 @@ internal fun NowPlayingSheet(
                                 segments.forEachIndexed { idx, seg ->
                                     if (idx > 0) HorizontalDivider(color = UnspliceHairline)
                                     val isCurrentSeg = position >= seg.startMs && position < seg.endMs
-                                    val manual = if (seg.confidence < AUTO_SKIP_CONFIDENCE) " • manual skip" else ""
-                                    val confidence = "${(seg.confidence * 100).toInt()}%"
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isCurrentSeg) UnspliceAmberContainer else Color.Transparent)
-                                            .clickable { onSeek(seg.startMs) }
+                                            .background(if (isCurrentSeg) UnspliceTangerineContainer else Color.Transparent)
+                                            .heightIn(min = 56.dp)
+                                            .clickable(onClickLabel = "Play from this point") { onSeek(seg.startMs) }
                                             .padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -911,35 +983,39 @@ internal fun NowPlayingSheet(
                                             Text(
                                                 "${formatTime(seg.startMs)} – ${formatTime(seg.endMs)}",
                                                 style = MaterialTheme.typography.bodySmall.tabular(),
-                                                color = if (isCurrentSeg) UnspliceAmber else UnspliceIvory,
+                                                color = if (isCurrentSeg) UnspliceTangerine else UnspliceIvory,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
                                                 softWrap = false
                                             )
                                             Text(
-                                                "${formatAdSegmentLabel(seg.source)} • $confidence$manual",
+                                                "${formatAdSegmentLabel(seg.source)} • ${adBreakOutcomeLabel(seg)}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = UnspliceSlate,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        IconButton(
+                                        FilledTonalButton(
                                             onClick = { onSkipAd(seg) },
-                                            modifier = Modifier.size(34.dp)
+                                            shape = RoundedCornerShape(50),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = UnspliceTangerineContainer,
+                                                contentColor = UnspliceTangerine
+                                            ),
+                                            modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
-                                            Icon(
-                                                Icons.Filled.SkipNext,
-                                                contentDescription = "Skip past ad segment",
-                                                tint = UnspliceAmber,
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                                            Icon(Icons.Filled.FastForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Skip ad", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                         }
                                         TextButton(
                                             onClick = { onKeepSegment(seg) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp)
+                                            contentPadding = PaddingValues(horizontal = 8.dp),
+                                            modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
-                                            Text("Keep", style = MaterialTheme.typography.labelSmall, color = UnspliceMint, maxLines = 1, softWrap = false)
+                                            Text("Keep audio", style = MaterialTheme.typography.labelMedium, color = UnsplicePrimary, maxLines = 1, softWrap = false)
                                         }
                                     }
                                 }

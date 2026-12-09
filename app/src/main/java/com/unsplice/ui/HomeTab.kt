@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -57,6 +59,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -144,6 +149,9 @@ internal fun HomeTab(
                     )
                 }
             }
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = UnspliceIvory)
+            }
             Box {
                 IconButton(
                     onClick = { actionsMenuOpen = true },
@@ -170,7 +178,7 @@ internal fun HomeTab(
                         onClick = { actionsMenuOpen = false; onOpenStats() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Audio and storage settings") },
+                        text = { Text("Settings") },
                         leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
                         modifier = Modifier.testTag("open-settings"),
                         onClick = { actionsMenuOpen = false; onOpenSettings() }
@@ -178,22 +186,18 @@ internal fun HomeTab(
                 }
             }
         }
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
-            UnspliceFilterChip(
-                selected = homeSegment == "Shows",
-                label = "Shows",
-                onClick = { homeSegment = "Shows" },
-                modifier = Modifier.testTag("home-segment-shows")
-            )
-            UnspliceFilterChip(
-                selected = homeSegment == "Episodes",
-                label = "Episodes",
-                onClick = { homeSegment = "Episodes" },
-                modifier = Modifier.testTag("home-segment-episodes")
-            )
+            listOf("Shows", "Episodes").forEachIndexed { index, segment ->
+                SegmentedButton(
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+                    onClick = { homeSegment = segment },
+                    selected = homeSegment == segment,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag(if (segment == "Shows") "home-segment-shows" else "home-segment-episodes"),
+                    label = { Text(segment) }
+                )
+            }
         }
         // The update banner folds down from under the header, and folds away again.
         AnimatedVisibility(
@@ -208,8 +212,8 @@ internal fun HomeTab(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                         .clip(bannerShape)
-                        .background(Brush.horizontalGradient(listOf(UnspliceMintContainer, UnspliceSurfaceElevated)))
-                        .border(1.dp, UnspliceMint.copy(alpha = 0.32f), bannerShape)
+                        .background(Brush.horizontalGradient(listOf(UnsplicePrimaryContainer, UnspliceSurfaceElevated)))
+                        .border(1.dp, UnsplicePrimary.copy(alpha = 0.32f), bannerShape)
                         .testTag("update-banner")
                 ) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -218,10 +222,10 @@ internal fun HomeTab(
                                 Modifier
                                     .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(UnspliceMint.copy(alpha = 0.14f)),
+                                    .background(UnsplicePrimary.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = UnspliceMint, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = UnsplicePrimary, modifier = Modifier.size(18.dp))
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -234,7 +238,7 @@ internal fun HomeTab(
                                         "Tap download to update in place."
                                     },
                                     style = MaterialTheme.typography.bodySmall.tabular(),
-                                    color = UnspliceOnMintContainer.copy(alpha = 0.85f)
+                                    color = UnspliceOnPrimaryContainer.copy(alpha = 0.85f)
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
@@ -244,8 +248,8 @@ internal fun HomeTab(
                                 shape = RoundedCornerShape(20.dp),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = UnspliceMint,
-                                    contentColor = UnspliceOnMint
+                                    containerColor = UnsplicePrimary,
+                                    contentColor = UnspliceOnPrimary
                                 )
                             ) {
                                 Text(
@@ -322,8 +326,8 @@ internal fun HomeTab(
                                                     onClick = { if (pod != null) onPlayEpisode(ep, pod) },
                                                     shape = CircleShape,
                                                     colors = IconButtonDefaults.filledIconButtonColors(
-                                                        containerColor = UnspliceMint,
-                                                        contentColor = UnspliceOnMint
+                                                        containerColor = UnsplicePrimary,
+                                                        contentColor = UnspliceOnPrimary
                                                     ),
                                                     modifier = Modifier.size(48.dp)
                                                 ) {
@@ -374,7 +378,7 @@ internal fun HomeTab(
                                             text = { Text(mode) },
                                             leadingIcon = {
                                                 if (mode == sortMode) {
-                                                    Icon(Icons.Filled.Check, contentDescription = null, tint = UnspliceMint, modifier = Modifier.size(18.dp))
+                                                    Icon(Icons.Filled.Check, contentDescription = null, tint = UnsplicePrimary, modifier = Modifier.size(18.dp))
                                                 }
                                             },
                                             onClick = { sortMode = mode; sortMenuOpen = false }
@@ -415,14 +419,14 @@ internal fun HomeTab(
                                                         .align(Alignment.TopEnd)
                                                         .padding(6.dp)
                                                         .clip(CircleShape)
-                                                        .background(UnspliceMidnight.copy(alpha = 0.85f))
-                                                        .border(1.dp, UnspliceMint.copy(alpha = 0.55f), CircleShape)
+                                                        .background(UnspliceInk.copy(alpha = 0.85f))
+                                                        .border(1.dp, UnsplicePrimary.copy(alpha = 0.55f), CircleShape)
                                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                                 ) {
                                                     Text(
                                                         "$unplayed",
                                                         style = MaterialTheme.typography.labelSmall.tabular(),
-                                                        color = UnspliceMint,
+                                                        color = UnsplicePrimary,
                                                         fontWeight = FontWeight.Bold
                                                     )
                                                 }
@@ -479,7 +483,7 @@ internal fun HomeTab(
                                                     Icon(
                                                         Icons.Filled.Shield,
                                                         contentDescription = null,
-                                                        tint = if (podcast.autoSkip) UnspliceMint.copy(alpha = 0.85f) else UnspliceMuted,
+                                                        tint = if (podcast.autoSkip) UnsplicePrimary.copy(alpha = 0.85f) else UnspliceMuted,
                                                         modifier = Modifier.size(13.dp)
                                                     )
                                                     val subtitleText = buildString {

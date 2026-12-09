@@ -26,9 +26,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.RssFeed
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -62,13 +64,19 @@ internal fun DiscoverTab(
     onRunSearch: () -> Unit,
     onFeedUrlChange: (String) -> Unit,
     onSubscribeFeed: (String) -> Unit,
-    onOpenSubscribed: (Podcast) -> Unit
+    onOpenSubscribed: (Podcast) -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
     var showFeedForm by rememberSaveable { mutableStateOf(false) }
     val chevronTurn by animateFloatAsState(if (showFeedForm) 180f else 0f, tween(UnspliceMotion.Standard), label = "feedFormChevron")
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)) {
-            Text("Discover", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Discover", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = UnspliceSlate)
+                }
+            }
             Text(
                 "Find shows to listen ad-free",
                 style = MaterialTheme.typography.bodySmall,
@@ -76,31 +84,14 @@ internal fun DiscoverTab(
                 modifier = Modifier.padding(top = 3.dp)
             )
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                UnspliceSearchField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    label = "Search podcasts",
-                    imeAction = ImeAction.Search,
-                    onSubmit = onRunSearch,
-                    modifier = Modifier.weight(1f)
-                )
-                Button(
-                    enabled = !searching && searchQuery.isNotBlank(),
-                    onClick = onRunSearch,
-                    shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = UnspliceMint,
-                        contentColor = UnspliceOnMint,
-                        disabledContainerColor = UnspliceSurfaceElevated,
-                        disabledContentColor = UnspliceMuted
-                    ),
-                    modifier = Modifier.padding(top = 6.dp).heightIn(min = 54.dp)
-                ) {
-                    Text(if (searching) "Searching…" else "Search", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                }
-            }
+            UnspliceSearchField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                label = if (searching) "Searching…" else "Search podcasts",
+                imeAction = ImeAction.Search,
+                onSubmit = onRunSearch,
+                modifier = Modifier.fillMaxWidth()
+            )
             TextButton(
                 onClick = { showFeedForm = !showFeedForm },
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
@@ -147,12 +138,12 @@ internal fun DiscoverTab(
                                 keyboardActions = KeyboardActions(onDone = { if (!loading && feedUrl.isNotBlank()) onSubscribeFeed(feedUrl) }),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = UnspliceMint,
-                                    focusedLabelColor = UnspliceMint,
+                                    focusedBorderColor = UnsplicePrimary,
+                                    focusedLabelColor = UnsplicePrimary,
                                     unfocusedBorderColor = UnspliceOutline,
                                     unfocusedLabelColor = UnspliceSlate,
-                                    focusedContainerColor = UnspliceMidnight,
-                                    unfocusedContainerColor = UnspliceMidnight
+                                    focusedContainerColor = UnspliceInk,
+                                    unfocusedContainerColor = UnspliceInk
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -161,8 +152,8 @@ internal fun DiscoverTab(
                                 onClick = { onSubscribeFeed(feedUrl) },
                                 shape = RoundedCornerShape(50),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = UnspliceMint,
-                                    contentColor = UnspliceOnMint,
+                                    containerColor = UnsplicePrimary,
+                                    contentColor = UnspliceOnPrimary,
                                     disabledContainerColor = UnspliceSurfaceElevated,
                                     disabledContentColor = UnspliceMuted
                                 ),
@@ -220,20 +211,20 @@ internal fun DiscoverTab(
                             if (subscribed) {
                                 OutlinedButton(
                                     shape = RoundedCornerShape(50),
-                                    border = BorderStroke(1.dp, UnspliceMint.copy(alpha = 0.45f)),
+                                    border = BorderStroke(1.dp, UnsplicePrimary.copy(alpha = 0.45f)),
                                     onClick = {
                                         val hash = stableHash(item.feedUrl.trim())
                                         podcasts.firstOrNull { it.id == hash || it.feedUrl.equals(item.feedUrl.trim(), ignoreCase = true) }
                                             ?.let(onOpenSubscribed)
                                     }
                                 ) {
-                                    Text("Subscribed", color = UnspliceMint, maxLines = 1, softWrap = false)
+                                    Text("Subscribed", color = UnsplicePrimary, maxLines = 1, softWrap = false)
                                 }
                             } else {
                                 Button(
                                     enabled = !loading,
                                     shape = RoundedCornerShape(50),
-                                    colors = ButtonDefaults.buttonColors(containerColor = UnspliceMint, contentColor = UnspliceOnMint),
+                                    colors = ButtonDefaults.buttonColors(containerColor = UnsplicePrimary, contentColor = UnspliceOnPrimary),
                                     onClick = { onSubscribeFeed(item.feedUrl) }
                                 ) {
                                     Text("Subscribe", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)

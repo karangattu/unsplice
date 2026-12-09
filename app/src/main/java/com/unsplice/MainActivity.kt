@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -132,17 +133,28 @@ private fun UnspliceApp() {
     val latestPublished = remember(allEpisodes) { latestPublishedByPodcast(allEpisodes) }
     val activeProgressMap by EpisodeProgressTracker.progress.collectAsState()
 
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchResults by remember { mutableStateOf(emptyList<PodcastSearchResult>()) }
     var searching by remember { mutableStateOf(false) }
-    var feedUrl by remember { mutableStateOf("") }
-    var selectedId by remember { mutableStateOf<String?>(null) }
+    var feedUrl by rememberSaveable { mutableStateOf("") }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var podcastPendingRemoval by remember { mutableStateOf<Podcast?>(null) }
     var episodePendingDeletion by remember { mutableStateOf<Episode?>(null) }
     var gridLayout by rememberSaveable { mutableStateOf(false) }
     var showStatsDialog by rememberSaveable { mutableStateOf(false) }
-    var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
+    var showSettingsScreen by rememberSaveable { mutableStateOf(false) }
+    var settingsFeedbackCounts by remember { mutableStateOf(emptyList<SourceActionCount>()) }
+    var settingsLearnedAdCount by remember { mutableStateOf(0) }
+    LaunchedEffect(showSettingsScreen) {
+        if (showSettingsScreen) {
+            settingsFeedbackCounts = dao.feedbackCounts()
+            settingsLearnedAdCount = dao.learnedAds().size
+        }
+    }
+    val settingsStorageList = remember(showSettingsScreen, podcasts, allEpisodes) {
+        if (showSettingsScreen) calculatePodcastStorage(context.filesDir, podcasts, allEpisodes) else emptyList()
+    }
     var transcriptDialogEpisode by remember { mutableStateOf<Pair<String, List<TranscriptLine>>?>(null) }
 
     var smartFilter by rememberSaveable { mutableStateOf("New Releases") }
@@ -187,8 +199,8 @@ private fun UnspliceApp() {
     val batteryOptimizationsIgnored = remember(context) {
         context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
     }
-    var tab by remember { mutableStateOf("Home") }
-    var playerExpanded by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf("Home") }
+    var playerExpanded by rememberSaveable { mutableStateOf(false) }
     var libraryRefreshing by remember { mutableStateOf(false) }
     var oldestFirst by rememberSaveable { mutableStateOf(false) }
     val appVersion = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -385,8 +397,12 @@ private fun UnspliceApp() {
         return true
     }
 
-    BackHandler(enabled = !playerExpanded && (selectedId != null || tab != "Home")) {
-        if (selectedId != null) selectedId = null else tab = "Home"
+    BackHandler(enabled = !playerExpanded && (showSettingsScreen || selectedId != null || tab != "Home")) {
+        when {
+            showSettingsScreen -> showSettingsScreen = false
+            selectedId != null -> selectedId = null
+            else -> tab = "Home"
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -624,80 +640,6 @@ private fun UnspliceApp() {
         ListeningStatsDialog(stats = stats, onDismiss = { showStatsDialog = false })
     }
 
-    if (showSettingsDialog) {
-        var feedbackCounts by remember(showSettingsDialog) { mutableStateOf(emptyList<SourceActionCount>()) }
-        var learnedAdCount by remember(showSettingsDialog) { mutableStateOf(0) }
-        LaunchedEffect(showSettingsDialog) {
-            feedbackCounts = dao.feedbackCounts()
-            learnedAdCount = dao.learnedAds().size
-        }
-        val storageList = remember(showSettingsDialog, podcasts, allEpisodes) {
-            calculatePodcastStorage(context.filesDir, podcasts, allEpisodes)
-        }
-        SettingsDialog(
-            trimSilence = trimSilence,
-            voiceBoost = voiceBoost,
-            autoDeletePlayed = autoDeletePlayed,
-            autoArchivePlayed = autoArchivePlayed,
-            autoDownloadLimit = autoDownloadLimit,
-            wifiOnlyDownloads = wifiOnlyDownloads,
-            batteryOptimizationsIgnored = batteryOptimizationsIgnored,
-            storageList = storageList,
-            feedbackCounts = feedbackCounts,
-            learnedAdCount = learnedAdCount,
-            version = appVersion,
-            update = updateState.update,
-            updateChecking = updateState.checking,
-            updateStatus = updateState.status,
-            updateDownload = updateState.download,
-            onTrimSilenceChange = { effectsPrefs.edit { putBoolean("trimSilence", it) } },
-            onVoiceBoostChange = { effectsPrefs.edit { putBoolean("voiceBoost", it) } },
-            onAutoDeleteChange = { effectsPrefs.edit { putBoolean(AUTO_DELETE_PLAYED_KEY, it) } },
-            onAutoArchiveChange = { effectsPrefs.edit { putBoolean(AUTO_ARCHIVE_PLAYED_KEY, it) } },
-            onWifiOnlyDownloadsChange = { enabled ->
-                wifiOnlyDownloads = enabled
-                effectsPrefs.edit { putBoolean(WIFI_ONLY_DOWNLOADS_KEY, enabled) }
-            },
-            onOpenBatterySettings = {
-                runCatching {
-                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                }
-            },
-            onAutoDownloadLimitChange = {
-                val next = nextAutoDownloadLimit(autoDownloadLimit)
-                autoDownloadLimit = next
-                effectsPrefs.edit { putInt(AUTO_DOWNLOAD_LIMIT_KEY, next) }
-            },
-            onExportSubscriptions = transfer.exportSubscriptions,
-            onImportSubscriptions = transfer.importSubscriptions,
-            onExportBackup = transfer.exportBackup,
-            onRestoreBackup = transfer.restoreBackup,
-            onClearPodcastStorage = { usage ->
-                scope.launch {
-                    val eps = dao.episodesForPodcast(usage.podcastId)
-                    eps.forEach { ep ->
-                        File(context.filesDir, "episodes/${ep.id}").deleteRecursively()
-                        if (ep.localPath != null) {
-                            dao.saveEpisode(ep.copy(localPath = null, fingerprintPath = null, status = "NOT_DOWNLOADED"))
-                        }
-                    }
-                    showSettingsDialog = false
-                    Notices.show("Deleted ${usage.episodeCount} downloaded episode${if (usage.episodeCount == 1) "" else "s"} of ${usage.title}", NoticeKind.Success)
-                }
-            },
-            onClearLearnedAds = {
-                scope.launch {
-                    dao.clearLearnedAds()
-                    learnedAdCount = 0
-                    Notices.show("Learned ads cleared", NoticeKind.Info)
-                }
-            },
-            onCheckForUpdates = updateState.checkNow,
-            onDownloadUpdate = updateState.startDownload,
-            onDismiss = { showSettingsDialog = false }
-        )
-    }
-
     podcastPendingRemoval?.let { targetPodcast ->
         RemovePodcastDialog(
             podcast = targetPodcast,
@@ -758,6 +700,7 @@ private fun UnspliceApp() {
     }
     val showUndoSkip = lastSkip == currentId && currentId != null
     val screen = when {
+        showSettingsScreen -> Screen.Settings
         tab == "Up Next" -> Screen.UpNext
         tab == "Discover" -> Screen.Discover
         else -> selectedId?.let { Screen.Show(it) } ?: Screen.Home
@@ -773,10 +716,53 @@ private fun UnspliceApp() {
             .sortedByDescending { it.publishedAt ?: 0L }
     }
 
+
+    @Composable
+    fun LibraryHome() {
+        HomeTab(
+                                    version = appVersion,
+                                    podcasts = podcasts,
+                                    unplayedCounts = unplayedCounts,
+                                    latestPublishedByPodcast = latestPublished,
+                                    gridLayout = gridLayout,
+                                    update = updateState.update,
+                                    updateDownload = updateState.download,
+                                    refreshing = libraryRefreshing,
+                                    onRefresh = {
+                                        scope.launch {
+                                            libraryRefreshing = true
+                                            try {
+                                                DefaultSubscription.refreshFeeds(context, dao)
+                                                Notices.show("Library refreshed", NoticeKind.Success)
+                                            } finally {
+                                                libraryRefreshing = false
+                                            }
+                                        }
+                                    },
+                                    onToggleLayout = { gridLayout = !gridLayout },
+                                    onOpenStats = { showStatsDialog = true },
+                                    onOpenSettings = { showSettingsScreen = true },
+                                    onDownloadUpdate = updateState.startDownload,
+                                    onSelectPodcast = { selectedId = it },
+                                    onRequestRemovePodcast = { podcastPendingRemoval = it },
+                                    onOpenDiscover = { tab = "Discover" },
+                                    continueEpisodes = continueEpisodes,
+                                    podcastsById = podcastsById,
+                                    onPlayEpisode = { ep, pod -> playEpisode(ep, pod) },
+                                    smartFilter = smartFilter,
+                                    smartQuery = smartQuery,
+                                    filteredEpisodes = filteredSmart,
+                                    onSelectSmartFilter = { smartFilter = it },
+                                    onSmartQueryChange = { smartQuery = it },
+                                    onToggleStar = { ep -> scope.launch { dao.setStarred(ep.id, !ep.starred) } },
+                                    onToggleFinished = ::toggleEpisodeFinished
+                                )
+    }
+
     @OptIn(ExperimentalSharedTransitionApi::class)
     SharedTransitionLayout {
         val sharedTransitionScope = this
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { if (!playerExpanded) NoticeHost() },
@@ -802,7 +788,7 @@ private fun UnspliceApp() {
                                         controller?.prepare()
                                         controller?.play()
                                         playback.clearError()
-                                    }) { Text("Retry", color = UnspliceMint) }
+                                    }) { Text("Retry", color = UnsplicePrimary) }
                                     TextButton(onClick = {
                                         val player = controller
                                         val id = shown.mediaId
@@ -813,7 +799,7 @@ private fun UnspliceApp() {
                                             if (index != null) player.removeMediaItem(index)
                                         }
                                         playback.clearError()
-                                    }) { Text("Skip", color = UnspliceMint) }
+                                    }) { Text("Skip", color = UnsplicePrimary) }
                                 }
                             }
                         }
@@ -856,13 +842,13 @@ private fun UnspliceApp() {
                             val isSelected = tab == destination
                             NavigationBarItem(
                                 selected = isSelected,
-                                onClick = { tab = destination; selectedId = null },
+                                onClick = { tab = destination; selectedId = null; showSettingsScreen = false },
                                 icon = { NavDestinationIcon(destination, icon, upcoming.size) },
                                 label = { Text(label, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal) },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = UnspliceMint,
-                                    selectedTextColor = UnspliceMint,
-                                    indicatorColor = UnspliceMint.copy(alpha = 0.14f),
+                                    selectedIconColor = UnsplicePrimary,
+                                    selectedTextColor = UnsplicePrimary,
+                                    indicatorColor = UnsplicePrimary.copy(alpha = 0.14f),
                                     unselectedIconColor = UnspliceMuted,
                                     unselectedTextColor = UnspliceMuted
                                 )
@@ -881,9 +867,72 @@ private fun UnspliceApp() {
             ) { target ->
                 Box(Modifier.fillMaxSize()) {
                 Box(
-                    Modifier.fillMaxSize().padding(start = if (expandedLayout) 80.dp else 0.dp)
+                    Modifier.fillMaxHeight().then(if (wideLayout) Modifier.fillMaxWidth() else Modifier.widthIn(max = 720.dp)).padding(start = if (expandedLayout) 80.dp else 0.dp)
                 ) {
                 when (target) {
+                    Screen.Settings -> {
+                        SettingsScreen(
+                            trimSilence = trimSilence,
+                            voiceBoost = voiceBoost,
+                            autoDeletePlayed = autoDeletePlayed,
+                            autoArchivePlayed = autoArchivePlayed,
+                            autoDownloadLimit = autoDownloadLimit,
+                            wifiOnlyDownloads = wifiOnlyDownloads,
+                            batteryOptimizationsIgnored = batteryOptimizationsIgnored,
+                            storageList = settingsStorageList,
+                            feedbackCounts = settingsFeedbackCounts,
+                            learnedAdCount = settingsLearnedAdCount,
+                            version = appVersion,
+                            update = updateState.update,
+                            updateChecking = updateState.checking,
+                            updateStatus = updateState.status,
+                            updateDownload = updateState.download,
+                            onTrimSilenceChange = { effectsPrefs.edit { putBoolean("trimSilence", it) } },
+                            onVoiceBoostChange = { effectsPrefs.edit { putBoolean("voiceBoost", it) } },
+                            onAutoDeleteChange = { effectsPrefs.edit { putBoolean(AUTO_DELETE_PLAYED_KEY, it) } },
+                            onAutoArchiveChange = { effectsPrefs.edit { putBoolean(AUTO_ARCHIVE_PLAYED_KEY, it) } },
+                            onAutoDownloadLimitSelect = { limit ->
+                                autoDownloadLimit = limit
+                                effectsPrefs.edit { putInt(AUTO_DOWNLOAD_LIMIT_KEY, limit) }
+                            },
+                            onWifiOnlyDownloadsChange = { enabled ->
+                                wifiOnlyDownloads = enabled
+                                effectsPrefs.edit { putBoolean(WIFI_ONLY_DOWNLOADS_KEY, enabled) }
+                            },
+                            onOpenBatterySettings = {
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                }
+                            },
+                            onClearPodcastStorage = { usage ->
+                                scope.launch {
+                                    val eps = dao.episodesForPodcast(usage.podcastId)
+                                    eps.forEach { ep ->
+                                        File(context.filesDir, "episodes/${ep.id}").deleteRecursively()
+                                        if (ep.localPath != null) {
+                                            dao.saveEpisode(ep.copy(localPath = null, fingerprintPath = null, status = "NOT_DOWNLOADED"))
+                                        }
+                                    }
+                                    showSettingsScreen = false
+                                    Notices.show("Deleted downloaded episodes of ${usage.title}", NoticeKind.Success)
+                                }
+                            },
+                            onExportSubscriptions = transfer.exportSubscriptions,
+                            onImportSubscriptions = transfer.importSubscriptions,
+                            onExportBackup = transfer.exportBackup,
+                            onRestoreBackup = transfer.restoreBackup,
+                            onClearLearnedAds = {
+                                scope.launch {
+                                    dao.clearLearnedAds()
+                                    settingsLearnedAdCount = 0
+                                    Notices.show("Learned ads cleared", NoticeKind.Info)
+                                }
+                            },
+                            onCheckForUpdates = updateState.checkNow,
+                            onDownloadUpdate = updateState.startDownload,
+                            onBack = { showSettingsScreen = false }
+                        )
+                    }
                     Screen.UpNext -> {
                         QueueTab(
                             upcoming = upcoming,
@@ -950,7 +999,8 @@ private fun UnspliceApp() {
                                     if (removed == 0) "No played episodes in Up Next" else "$removed played episode${if (removed == 1) "" else "s"} removed from Up Next",
                                     if (removed == 0) NoticeKind.Info else NoticeKind.Success
                                 )
-                            }
+                            },
+                            onOpenSettings = { showSettingsScreen = true }
                         )
                     }
                     Screen.Discover -> {
@@ -968,91 +1018,18 @@ private fun UnspliceApp() {
                             onOpenSubscribed = { pod ->
                                 selectedId = pod.id
                                 tab = "Home"
-                            }
+                            },
+                            onOpenSettings = { showSettingsScreen = true }
                         )
                     }
                     Screen.Home -> {
-                        HomeTab(
-                            version = appVersion,
-                            podcasts = podcasts,
-                            unplayedCounts = unplayedCounts,
-                            latestPublishedByPodcast = latestPublished,
-                            gridLayout = gridLayout,
-                            update = updateState.update,
-                            updateDownload = updateState.download,
-                            refreshing = libraryRefreshing,
-                            onRefresh = {
-                                scope.launch {
-                                    libraryRefreshing = true
-                                    try {
-                                        DefaultSubscription.refreshFeeds(context, dao)
-                                        Notices.show("Library refreshed", NoticeKind.Success)
-                                    } finally {
-                                        libraryRefreshing = false
-                                    }
-                                }
-                            },
-                            onToggleLayout = { gridLayout = !gridLayout },
-                            onOpenStats = { showStatsDialog = true },
-                            onOpenSettings = { showSettingsDialog = true },
-                            onDownloadUpdate = updateState.startDownload,
-                            onSelectPodcast = { selectedId = it },
-                            onRequestRemovePodcast = { podcastPendingRemoval = it },
-                            onOpenDiscover = { tab = "Discover" },
-                            continueEpisodes = continueEpisodes,
-                            podcastsById = podcastsById,
-                            onPlayEpisode = { ep, pod -> playEpisode(ep, pod) },
-                            smartFilter = smartFilter,
-                            smartQuery = smartQuery,
-                            filteredEpisodes = filteredSmart,
-                            onSelectSmartFilter = { smartFilter = it },
-                            onSmartQueryChange = { smartQuery = it },
-                            onToggleStar = { ep -> scope.launch { dao.setStarred(ep.id, !ep.starred) } },
-                            onToggleFinished = ::toggleEpisodeFinished
-                        )
+                        LibraryHome()
                     }
                     is Screen.Show -> podcastsById[target.podcastId]?.let { podcast ->
                         if (wideLayout) {
                             Row(Modifier.fillMaxSize()) {
                                 Box(Modifier.weight(0.85f).fillMaxHeight()) {
-                                    HomeTab(
-                                        version = appVersion,
-                                        podcasts = podcasts,
-                                        unplayedCounts = unplayedCounts,
-                                        latestPublishedByPodcast = latestPublished,
-                                        gridLayout = gridLayout,
-                                        update = updateState.update,
-                                        updateDownload = updateState.download,
-                                        refreshing = libraryRefreshing,
-                                        onRefresh = {
-                                            scope.launch {
-                                                libraryRefreshing = true
-                                                try {
-                                                    DefaultSubscription.refreshFeeds(context, dao)
-                                                    Notices.show("Library refreshed", NoticeKind.Success)
-                                                } finally {
-                                                    libraryRefreshing = false
-                                                }
-                                            }
-                                        },
-                                        onToggleLayout = { gridLayout = !gridLayout },
-                                        onOpenStats = { showStatsDialog = true },
-                                        onOpenSettings = { showSettingsDialog = true },
-                                        onDownloadUpdate = updateState.startDownload,
-                                        onSelectPodcast = { selectedId = it },
-                                        onRequestRemovePodcast = { podcastPendingRemoval = it },
-                                        onOpenDiscover = { tab = "Discover" },
-                                        continueEpisodes = continueEpisodes,
-                                        podcastsById = podcastsById,
-                                        onPlayEpisode = { ep, pod -> playEpisode(ep, pod) },
-                                        smartFilter = smartFilter,
-                                        smartQuery = smartQuery,
-                                        filteredEpisodes = filteredSmart,
-                                        onSelectSmartFilter = { smartFilter = it },
-                                        onSmartQueryChange = { smartQuery = it },
-                                        onToggleStar = { ep -> scope.launch { dao.setStarred(ep.id, !ep.starred) } },
-                                        onToggleFinished = ::toggleEpisodeFinished
-                                    )
+                                    LibraryHome()
                                 }
                                 VerticalDivider(color = UnspliceHairline)
                                 Box(Modifier.weight(1.25f).fillMaxHeight()) {
@@ -1067,6 +1044,7 @@ private fun UnspliceApp() {
                             nextEpisodeId = nextEpisodeId,
                             onBack = { selectedId = null },
                             onToggleSort = { oldestFirst = !oldestFirst },
+                                        onSelectSort = { oldestFirst = it },
                             onPlayEpisode = ::playEpisode,
                             onPlayNext = ::playNext,
                             onAddToQueue = ::addToQueue,
@@ -1104,6 +1082,7 @@ private fun UnspliceApp() {
                             nextEpisodeId = nextEpisodeId,
                             onBack = { selectedId = null },
                             onToggleSort = { oldestFirst = !oldestFirst },
+                                        onSelectSort = { oldestFirst = it },
                             onPlayEpisode = ::playEpisode,
                             onPlayNext = ::playNext,
                             onAddToQueue = ::addToQueue,
@@ -1136,7 +1115,7 @@ private fun UnspliceApp() {
                             modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight(),
                             currentTab = tab,
                             upcomingCount = upcoming.size,
-                            onSelect = { tab = it; selectedId = null }
+                            onSelect = { tab = it; selectedId = null; showSettingsScreen = false }
                         )
                     }
                 }
@@ -1179,6 +1158,27 @@ private fun UnspliceApp() {
             onSeek = { target -> controller?.seekTo(target) },
             onStepSpeed = { delta -> controller?.setPlaybackSpeed(stepSpeed(speed, delta)) },
             onCycleSpeed = { controller?.setPlaybackSpeed(nextSpeedPreset(speed)) },
+            onSelectSpeed = { selected -> controller?.setPlaybackSpeed(selected) },
+            onSelectSleepTimer = { label ->
+                val now = System.currentTimeMillis()
+                val (untilEpochMs, endOfEpisode) = when (label) {
+                    "Off" -> 0L to false
+                    "End of ep" -> 0L to true
+                    else -> (now + label.dropLast(1).toLong() * 60_000L) to false
+                }
+                prefs.edit {
+                    putLong("sleepUntilEpochMs", untilEpochMs)
+                    putBoolean("sleepEndOfEpisode", endOfEpisode)
+                }
+                Notices.show(
+                    when {
+                        endOfEpisode -> "Sleep timer: end of episode"
+                        untilEpochMs > now -> "Sleep timer set for $label"
+                        else -> "Sleep timer off"
+                    },
+                    NoticeKind.Info
+                )
+            },
             onToggleTrimSilence = { effectsPrefs.edit { putBoolean("trimSilence", !trimSilence) } },
             onToggleVoiceBoost = { effectsPrefs.edit { putBoolean("voiceBoost", !voiceBoost) } },
             onCycleSleepTimer = {

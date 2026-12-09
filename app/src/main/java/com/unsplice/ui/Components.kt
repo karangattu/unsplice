@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,7 +40,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
@@ -47,6 +51,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledIconButton
@@ -86,6 +92,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -167,19 +174,19 @@ internal fun UnspliceFilterChip(
             containerColor = UnspliceSurfaceElevated,
             labelColor = UnspliceSlate,
             iconColor = UnspliceSlate,
-            selectedContainerColor = UnspliceMintContainer,
-            selectedLabelColor = UnspliceMint,
-            selectedLeadingIconColor = UnspliceMint
+            selectedContainerColor = UnsplicePrimaryContainer,
+            selectedLabelColor = UnsplicePrimary,
+            selectedLeadingIconColor = UnsplicePrimary
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = enabled,
             selected = selected,
             borderColor = UnspliceHairline,
-            selectedBorderColor = UnspliceMint.copy(alpha = 0.40f),
+            selectedBorderColor = UnsplicePrimary.copy(alpha = 0.40f),
             borderWidth = 1.dp,
             selectedBorderWidth = 1.dp
         ),
-        modifier = modifier
+        modifier = modifier.heightIn(min = 40.dp)
     )
 }
 
@@ -188,7 +195,7 @@ internal fun UnspliceProgressBar(
     fraction: Float?,
     modifier: Modifier = Modifier,
     height: Dp = 3.dp,
-    color: Color = UnspliceMint,
+    color: Color = UnsplicePrimary,
     trackColor: Color = UnspliceTrack
 ) {
     val barModifier = modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50))
@@ -257,12 +264,12 @@ internal fun PlaybackProgress(
                         Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(UnspliceMint)
+                            .background(UnsplicePrimary)
                     )
                     Text(
                         chapterTitle,
                         style = MaterialTheme.typography.labelMedium,
-                        color = UnspliceMint,
+                        color = UnsplicePrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("current-chapter-title")
@@ -274,18 +281,18 @@ internal fun PlaybackProgress(
             Canvas(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(6.dp).clearAndSetSemantics { }) {
                 val y = size.height / 2
                 drawLine(UnspliceTrack, Offset(0f, y), Offset(size.width, y), size.height, StrokeCap.Round)
-                if (fraction > 0) drawLine(UnspliceMint, Offset(0f, y), Offset(size.width * fraction, y), size.height, StrokeCap.Round)
+                if (fraction > 0) drawLine(UnsplicePrimary, Offset(0f, y), Offset(size.width * fraction, y), size.height, StrokeCap.Round)
                 val minWidthPx = 3.dp.toPx()
                 segments.forEach { ad ->
                     val start = (ad.startMs.toFloat() / duration).coerceIn(0f, 1f) * size.width
                     val rawEnd = (ad.endMs.toFloat() / duration).coerceIn(0f, 1f) * size.width
                     val end = maxOf(rawEnd, (start + minWidthPx).coerceAtMost(size.width))
-                    val color = if (autoSkip && ad.confidence >= AUTO_SKIP_CONFIDENCE) UnspliceAmber else UnspliceAmber.copy(alpha = 0.55f)
+                    val color = if (autoSkip && ad.confidence >= AUTO_SKIP_CONFIDENCE) UnspliceTangerine else UnspliceTangerine.copy(alpha = 0.55f)
                     if (end > start) {
                         drawLine(color, Offset(start, y), Offset(end, y), size.height, StrokeCap.Round)
                         if (skipPulse.value > 0f && kotlin.math.abs(position - ad.endMs) <= 5_000L) {
                             drawLine(
-                                UnspliceMint.copy(alpha = 0.65f * skipPulse.value),
+                                UnsplicePrimary.copy(alpha = 0.65f * skipPulse.value),
                                 Offset(start, y),
                                 Offset(end, y),
                                 size.height + 6.dp.toPx() * skipPulse.value,
@@ -296,7 +303,7 @@ internal fun PlaybackProgress(
                 }
                 if (skipPulse.value > 0f) {
                     drawCircle(
-                        color = UnspliceMint.copy(alpha = 0.45f * skipPulse.value),
+                        color = UnsplicePrimary.copy(alpha = 0.45f * skipPulse.value),
                         radius = 8.dp.toPx() + 10.dp.toPx() * skipPulse.value,
                         center = Offset(size.width * fraction, y)
                     )
@@ -321,7 +328,10 @@ internal fun PlaybackProgress(
                     activeTrackColor = Color.Transparent,
                     inactiveTrackColor = Color.Transparent
                 ),
-                modifier = Modifier.fillMaxWidth().height(44.dp).semantics { contentDescription = "Playback position" }
+                modifier = Modifier.fillMaxWidth().height(44.dp).semantics {
+                    contentDescription = "Playback position"
+                    stateDescription = "${formatTime(shownPosition)} of ${formatTime(duration)}"
+                }
             )
         }
         Row(
@@ -364,18 +374,18 @@ internal fun MiniPlaybackProgress(
         val fraction = (readPosition().toFloat() / duration).coerceIn(0f, 1f)
         val y = size.height / 2
         drawLine(UnspliceTrack, Offset(0f, y), Offset(size.width, y), size.height, StrokeCap.Round)
-        if (fraction > 0) drawLine(UnspliceMint, Offset(0f, y), Offset(size.width * fraction, y), size.height, StrokeCap.Round)
+        if (fraction > 0) drawLine(UnsplicePrimary, Offset(0f, y), Offset(size.width * fraction, y), size.height, StrokeCap.Round)
         val minWidthPx = 2.dp.toPx()
         segments.forEach { ad ->
             val start = (ad.startMs.toFloat() / duration).coerceIn(0f, 1f) * size.width
             val rawEnd = (ad.endMs.toFloat() / duration).coerceIn(0f, 1f) * size.width
             val end = maxOf(rawEnd, (start + minWidthPx).coerceAtMost(size.width))
-            val color = if (autoSkip && ad.confidence >= AUTO_SKIP_CONFIDENCE) UnspliceAmber else UnspliceAmber.copy(alpha = 0.55f)
+            val color = if (autoSkip && ad.confidence >= AUTO_SKIP_CONFIDENCE) UnspliceTangerine else UnspliceTangerine.copy(alpha = 0.55f)
             if (end > start) drawLine(color, Offset(start, y), Offset(end, y), size.height, StrokeCap.Round)
         }
         if (skipPulse.value > 0f) {
             drawLine(
-                UnspliceMint.copy(alpha = 0.6f * skipPulse.value),
+                UnsplicePrimary.copy(alpha = 0.6f * skipPulse.value),
                 Offset(0f, y),
                 Offset(size.width * fraction, y),
                 size.height + 2.dp.toPx() * skipPulse.value,
@@ -398,39 +408,128 @@ internal fun PlayingEqualizer(playing: Boolean, modifier: Modifier = Modifier) {
                     .width(3.dp)
                     .height(if (playing) height else 0.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(UnspliceMint)
+                    .background(UnsplicePrimary)
                     .testTag("equalizer-bar-$index")
             )
         }
     }
 }
 
+/**
+ * A settings row whose value is chosen from [options] in a dropdown menu. Rows without
+ * options are plain actions ([hasAction]) and show a chevron instead of a menu affordance.
+ * Values are never changed by blind tap-to-cycle.
+ */
 @Composable
-internal fun SettingValueRow(label: String, value: String, onClick: () -> Unit) {
+internal fun SettingValueRow(
+    label: String,
+    value: String,
+    options: List<String> = emptyList(),
+    onSelectOption: (String) -> Unit = {},
+    hasAction: Boolean = false,
+    onClick: () -> Unit = {}
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(enabled = options.isNotEmpty() || hasAction) {
+                    if (options.isNotEmpty()) menuOpen = true else onClick()
+                }
+                .padding(vertical = 10.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = UnspliceSurfaceBright,
+                border = BorderStroke(1.dp, UnspliceHairline)
+            ) {
+                Row(
+                    Modifier.padding(start = 12.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        value,
+                        color = UnsplicePrimary,
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    if (options.isNotEmpty()) {
+                        Spacer(Modifier.width(2.dp))
+                        Icon(
+                            Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = UnspliceSlate,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    } else if (hasAction) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = UnspliceSlate,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+        if (options.isNotEmpty()) {
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        leadingIcon = if (option == value) {
+                            { Icon(Icons.Filled.Check, contentDescription = null, tint = UnsplicePrimary) }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onSelectOption(option)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Plain-language outcome for a detected break: what will actually happen during playback. */
+internal fun adBreakOutcomeLabel(seg: AdSegment): String =
+    if (seg.confidence >= AUTO_SKIP_CONFIDENCE) "Will auto-skip" else "Tap Skip ad to skip"
+
+/** The colour key for ad markers, shown wherever breaks are listed or drawn on the scrubber. */
+@Composable
+internal fun AdBreakLegend(modifier: Modifier = Modifier) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = UnspliceSurfaceBright,
-            border = BorderStroke(1.dp, UnspliceHairline)
-        ) {
-            Text(
-                value,
-                color = UnspliceMint,
-                style = MaterialTheme.typography.labelMedium.tabular(),
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-            )
-        }
+        AdLegendSwatch(UnspliceTangerine, "Will auto-skip")
+        AdLegendSwatch(UnspliceTangerine.copy(alpha = 0.55f), "Manual skip")
+        AdLegendSwatch(UnsplicePrimary, "Played")
+    }
+}
+
+@Composable
+private fun AdLegendSwatch(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .width(18.dp)
+                .height(6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(color)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = UnspliceSlate)
     }
 }
 
@@ -570,6 +669,7 @@ internal fun PodcastArtwork(title: String, url: String?, size: Dp = 44.dp, corne
             if (loaded == null) {
                 Text(
                     title.take(2).uppercase(),
+                    modifier = Modifier.clearAndSetSemantics { },
                     style = if (size >= 80.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = UnspliceIvory
@@ -601,7 +701,7 @@ internal fun StarToggleButton(
             Icon(
                 if (isStarred) Icons.Filled.Star else Icons.Filled.StarBorder,
                 contentDescription = if (isStarred) starredLabel else unstarredLabel,
-                tint = if (isStarred) UnspliceAmber else UnspliceMuted,
+                tint = if (isStarred) UnspliceTangerine else UnspliceMuted,
                 modifier = Modifier.size(19.dp)
             )
         }
@@ -688,8 +788,8 @@ internal fun EpisodeRow(
                         onClick = onPlay,
                         shape = CircleShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = UnspliceMint,
-                            contentColor = UnspliceOnMint
+                            containerColor = UnsplicePrimary,
+                            contentColor = UnspliceOnPrimary
                         ),
                         modifier = Modifier.size(48.dp)
                     ) {
@@ -732,8 +832,8 @@ internal fun UnspliceSearchField(
         keyboardActions = KeyboardActions(onSearch = { onSubmit() }, onDone = { onSubmit() }),
         shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = UnspliceMint,
-            focusedLabelColor = UnspliceMint,
+            focusedBorderColor = UnsplicePrimary,
+            focusedLabelColor = UnsplicePrimary,
             unfocusedBorderColor = UnspliceOutline,
             unfocusedLabelColor = UnspliceSlate,
             focusedContainerColor = UnspliceSurface,
@@ -768,7 +868,7 @@ internal fun EmptyStateCard(
                         .size(64.dp)
                         .background(
                             Brush.radialGradient(
-                                listOf(UnspliceMint.copy(alpha = 0.28f), UnspliceAmber.copy(alpha = 0.10f), Color.Transparent)
+                                listOf(UnsplicePrimary.copy(alpha = 0.28f), UnspliceTangerine.copy(alpha = 0.10f), Color.Transparent)
                             ),
                             CircleShape
                         ),
@@ -777,11 +877,11 @@ internal fun EmptyStateCard(
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .background(UnspliceMintContainer, CircleShape)
-                            .border(1.dp, UnspliceMint.copy(alpha = 0.25f), CircleShape),
+                            .background(UnsplicePrimaryContainer, CircleShape)
+                            .border(1.dp, UnsplicePrimary.copy(alpha = 0.25f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(icon, contentDescription = null, tint = UnspliceMint, modifier = Modifier.size(24.dp))
+                        Icon(icon, contentDescription = null, tint = UnsplicePrimary, modifier = Modifier.size(24.dp))
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -799,7 +899,7 @@ internal fun EmptyStateCard(
                         onClick = onAction,
                         shape = RoundedCornerShape(24.dp),
                         contentPadding = PaddingValues(horizontal = 22.dp, vertical = 11.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = UnspliceMint, contentColor = UnspliceOnMint)
+                        colors = ButtonDefaults.buttonColors(containerColor = UnsplicePrimary, contentColor = UnspliceOnPrimary)
                     ) {
                         Text(actionLabel, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
@@ -816,7 +916,8 @@ internal fun StatusPill(
     contentColor: Color,
     modifier: Modifier = Modifier,
     borderColor: Color = Color.Transparent,
-    icon: ImageVector? = null
+    icon: ImageVector? = null,
+    minHeight: Dp = 0.dp
 ) {
     Surface(
         modifier = modifier,
@@ -825,7 +926,7 @@ internal fun StatusPill(
         border = if (borderColor != Color.Transparent) BorderStroke(1.dp, borderColor) else null
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.heightIn(min = minHeight).padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {

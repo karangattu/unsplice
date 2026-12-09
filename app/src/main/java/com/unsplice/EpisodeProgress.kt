@@ -126,7 +126,7 @@ fun formatAdSummary(segments: List<AdSegment>, autoSkip: Boolean = true): String
     val totalMs = segments.sumOf { (it.endMs - it.startMs).coerceAtLeast(0) }
     val countLabel = if (segments.size == 1) "1 ad break detected" else "${segments.size} ad breaks detected"
     return when {
-        autoSkipMs > 0 -> "$countLabel \u2022 ${formatCompactDuration(autoSkipMs)} set to skip"
+        autoSkipMs > 0 -> "$countLabel \u2022 ${formatCompactDuration(autoSkipMs)} will auto-skip"
         totalMs > 0 -> "$countLabel \u2022 ${formatCompactDuration(totalMs)} total"
         else -> countLabel
     }
