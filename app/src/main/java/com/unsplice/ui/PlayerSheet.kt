@@ -368,9 +368,9 @@ internal fun NowPlayingSheet(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.0f to auraColor.copy(alpha = 0.90f),
-                            0.45f to auraColor.copy(alpha = 0.28f),
-                            0.78f to UnspliceInk,
+                            0.0f to auraColor.copy(alpha = 0.55f),
+                            0.42f to auraColor.copy(alpha = 0.18f),
+                            0.72f to UnspliceInk,
                             1.0f to UnspliceInk
                         )
                     )
@@ -425,7 +425,7 @@ internal fun NowPlayingSheet(
                                 .size(artBoxSize)
                                 .background(
                                     Brush.radialGradient(
-                                        listOf(auraColor.copy(alpha = 0.55f), UnsplicePrimary.copy(alpha = 0.10f), Color.Transparent)
+                                        listOf(auraColor.copy(alpha = 0.28f), UnsplicePrimary.copy(alpha = 0.06f), Color.Transparent)
                                     ),
                                     CircleShape
                                 )

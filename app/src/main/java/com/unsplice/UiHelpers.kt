@@ -5,12 +5,12 @@ import kotlin.math.roundToInt
 
 /** Playful gradient pairs for shows without artwork. Colours stay dark enough for ivory initials. */
 internal val ArtworkPalette = listOf(
-    0xFF5B3A8EL to 0xFF221238L,
-    0xFF9A5B23L to 0xFF3A1E0CL,
-    0xFF7A2E63L to 0xFF2A1230L,
-    0xFF2E4A7AL to 0xFF101E38L,
-    0xFF8E3B2FL to 0xFF33120EL,
-    0xFF3F5A4CL to 0xFF14231CL
+    0xFF234B4FL to 0xFF101F23L,
+    0xFF5A4028L to 0xFF221810L,
+    0xFF2B3E5CL to 0xFF121B29L,
+    0xFF334C3BL to 0xFF142119L,
+    0xFF523244L to 0xFF21141CL,
+    0xFF3A3D56L to 0xFF171926L
 )
 
 /** Stable per-show colour: the same title always gets the same gradient. */
@@ -54,8 +54,8 @@ internal fun extractArtworkAuraArgb(pixels: IntArray): Int? {
 internal fun harmonizeAuraArgb(argb: Int): Int {
     val hsl = FloatArray(3)
     rgbToHsl((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, hsl)
-    hsl[1] = hsl[1].coerceIn(0.32f, 0.64f)
-    hsl[2] = hsl[2].coerceIn(0.20f, 0.30f)
+    hsl[1] = hsl[1].coerceIn(0.18f, 0.38f)
+    hsl[2] = hsl[2].coerceIn(0.14f, 0.22f)
     return hslToRgb(hsl[0], hsl[1], hsl[2])
 }
 

@@ -234,7 +234,7 @@ internal fun ShowDetailScreen(
                             .fillMaxWidth()
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(auraColor.copy(alpha = 0.56f), UnspliceInk)
+                                    listOf(auraColor.copy(alpha = 0.35f), UnspliceInk)
                                 )
                             )
                             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp)

@@ -14,30 +14,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// "Studio ink" palette: warm violet-black surfaces, ultraviolet for primary actions and
-// progress, tangerine reserved for ads. Every text pairing passes WCAG AA on every surface
-// (weakest is Muted on SurfaceBright at 4.8:1). Keep colors.xml in sync (widget + window).
-internal val UnspliceInk = Color(0xFF0C0A10)
-internal val UnspliceSurface = Color(0xFF15121B)
-internal val UnspliceSurfaceElevated = Color(0xFF201A2B)
-internal val UnspliceSurfaceBright = Color(0xFF2C2438)
-internal val UnspliceHairline = Color(0x1CFFFFFF)
-internal val UnsplicePrimary = Color(0xFFA78BFA)
-internal val UnspliceOnPrimary = Color(0xFF1E1240)
-internal val UnsplicePrimaryContainer = Color(0xFF2A2148)
-internal val UnspliceOnPrimaryContainer = Color(0xFFE3DCFF)
-internal val UnspliceTangerine = Color(0xFFFFA04D)
-internal val UnspliceOnTangerine = Color(0xFF331A00)
-internal val UnspliceTangerineContainer = Color(0xFF3A2110)
-internal val UnspliceIvory = Color(0xFFF6F1E7)
-internal val UnspliceSecondary = Color(0xFFDCD4EA)
-internal val UnspliceSlate = Color(0xFFABA3BE)
-internal val UnspliceMuted = Color(0xFF978FA8)
-internal val UnspliceOutline = Color(0xFF332B42)
-internal val UnspliceOutlineVariant = Color(0xFF241E31)
-internal val UnspliceTrack = Color(0xFF3B324D)
-internal val UnspliceError = Color(0xFFFF8A80)
-internal val UnspliceOnError = Color(0xFF380B08)
+// Refined slate-charcoal palette: neutral dark surfaces, muted teal primary harmonized
+// with the app mark, warm muted amber reserved for ad breaks. Every text pairing passes
+// WCAG AA on every surface. Keep colors.xml in sync (widget + window).
+internal val UnspliceInk = Color(0xFF0E1013)
+internal val UnspliceSurface = Color(0xFF16191E)
+internal val UnspliceSurfaceElevated = Color(0xFF1F242B)
+internal val UnspliceSurfaceBright = Color(0xFF282E37)
+internal val UnspliceHairline = Color(0x17FFFFFF)
+internal val UnsplicePrimary = Color(0xFF52B2A9)
+internal val UnspliceOnPrimary = Color(0xFF081E1C)
+internal val UnsplicePrimaryContainer = Color(0xFF162C2B)
+internal val UnspliceOnPrimaryContainer = Color(0xFFCBECE8)
+internal val UnspliceTangerine = Color(0xFFE0A458)
+internal val UnspliceOnTangerine = Color(0xFF261906)
+internal val UnspliceTangerineContainer = Color(0xFF2B2216)
+internal val UnspliceIvory = Color(0xFFF2F4F7)
+internal val UnspliceSecondary = Color(0xFFD0D5DD)
+internal val UnspliceSlate = Color(0xFFA0AAB8)
+internal val UnspliceMuted = Color(0xFF919BA9)
+internal val UnspliceOutline = Color(0xFF2E3540)
+internal val UnspliceOutlineVariant = Color(0xFF222730)
+internal val UnspliceTrack = Color(0xFF323945)
+internal val UnspliceError = Color(0xFFF08080)
+internal val UnspliceOnError = Color(0xFF2E0B0B)
 
 private val UnspliceColorScheme = darkColorScheme(
     primary = UnsplicePrimary,
@@ -62,12 +62,11 @@ private val UnspliceColorScheme = darkColorScheme(
     onError = UnspliceOnError
 )
 
-// Type system: Fraunces (editorial serif) for screen and episode titles, Inter for body
-// copy, Space Mono for labels, timestamps and counts. Fonts are OFL-licensed and subset
-// to Latin + common punctuation in res/font.
+// Type system: Plus Jakarta Sans for screen and episode titles, Inter for body copy,
+// controls, and tabular labels. Fonts are OFL-licensed and subset to Latin + common punctuation.
 private val UnspliceDisplayFont = FontFamily(
-    Font(R.font.fraunces_semibold, FontWeight.SemiBold),
-    Font(R.font.fraunces_bold, FontWeight.Bold)
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold)
 )
 
 private val UnspliceSansFont = FontFamily(
@@ -77,18 +76,13 @@ private val UnspliceSansFont = FontFamily(
     Font(R.font.inter_bold, FontWeight.Bold)
 )
 
-private val UnspliceMonoFont = FontFamily(
-    Font(R.font.space_mono_regular, FontWeight.Normal),
-    Font(R.font.space_mono_bold, FontWeight.Bold)
-)
-
 private val UnspliceTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = UnspliceDisplayFont,
         fontSize = 28.sp,
         lineHeight = 34.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.6).sp
+        letterSpacing = (-0.5).sp
     ),
     titleLarge = TextStyle(
         fontFamily = UnspliceDisplayFont,
@@ -120,22 +114,22 @@ private val UnspliceTypography = Typography(
         lineHeight = 18.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = UnspliceMonoFont,
+        fontFamily = UnspliceSansFont,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        fontWeight = FontWeight.Bold
+        fontWeight = FontWeight.SemiBold
     ),
     labelMedium = TextStyle(
-        fontFamily = UnspliceMonoFont,
+        fontFamily = UnspliceSansFont,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        fontWeight = FontWeight.Normal
+        fontWeight = FontWeight.Medium
     ),
     labelSmall = TextStyle(
-        fontFamily = UnspliceMonoFont,
+        fontFamily = UnspliceSansFont,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        fontWeight = FontWeight.Normal
+        fontWeight = FontWeight.Medium
     )
 )
 
