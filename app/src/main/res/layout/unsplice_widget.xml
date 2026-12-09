@@ -15,6 +15,7 @@
 
         <TextView
             android:id="@+id/widget_title"
+            android:fontFamily="@font/inter_bold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
@@ -26,6 +27,7 @@
 
         <TextView
             android:id="@+id/widget_subtitle"
+            android:fontFamily="@font/inter_regular"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
@@ -45,6 +47,7 @@
 
         <Button
             android:id="@+id/widget_rewind"
+            android:fontFamily="@font/inter_semibold"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="0dp"
             android:layout_height="34dp"
@@ -61,6 +64,7 @@
 
         <Button
             android:id="@+id/widget_play_pause"
+            android:fontFamily="@font/inter_bold"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="0dp"
             android:layout_height="34dp"
@@ -71,12 +75,13 @@
             android:paddingHorizontal="10dp"
             android:text="@string/widget_play"
             android:textAllCaps="false"
-            android:textColor="@color/unsplice_on_mint"
+            android:textColor="@color/unsplice_on_primary"
             android:textSize="12sp"
             android:textStyle="bold" />
 
         <Button
             android:id="@+id/widget_forward"
+            android:fontFamily="@font/inter_semibold"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="0dp"
             android:layout_height="34dp"
@@ -93,16 +98,17 @@
 
         <Button
             android:id="@+id/widget_skip_ad"
+            android:fontFamily="@font/inter_semibold"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="0dp"
             android:layout_height="34dp"
             android:layout_weight="1.2"
-            android:background="@drawable/widget_amber_button"
+            android:background="@drawable/widget_tangerine_button"
             android:minWidth="0dp"
             android:paddingHorizontal="8dp"
             android:text="@string/widget_skip_ad"
             android:textAllCaps="false"
-            android:textColor="@color/unsplice_amber"
+            android:textColor="@color/unsplice_tangerine"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>

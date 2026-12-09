@@ -5,12 +5,12 @@ import kotlin.math.roundToInt
 
 /** Playful gradient pairs for shows without artwork. Colours stay dark enough for ivory initials. */
 internal val ArtworkPalette = listOf(
-    0xFF1D6E60L to 0xFF123A4BL,
-    0xFF7A4A18L to 0xFF3A2360L,
-    0xFF3B3E8FL to 0xFF142A52L,
-    0xFF8A2F52L to 0xFF3A1D4AL,
-    0xFF2F6E86L to 0xFF16324FL,
-    0xFF4A6B2AL to 0xFF123C3AL
+    0xFF5B3A8EL to 0xFF221238L,
+    0xFF9A5B23L to 0xFF3A1E0CL,
+    0xFF7A2E63L to 0xFF2A1230L,
+    0xFF2E4A7AL to 0xFF101E38L,
+    0xFF8E3B2FL to 0xFF33120EL,
+    0xFF3F5A4CL to 0xFF14231CL
 )
 
 /** Stable per-show colour: the same title always gets the same gradient. */

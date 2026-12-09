@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal enum class NoticeKind(val accent: Color, val icon: ImageVector) {
-    Success(UnspliceMint, Icons.Filled.CheckCircle),
+    Success(UnsplicePrimary, Icons.Filled.CheckCircle),
     Info(UnspliceIvory, Icons.Filled.Info),
     Error(UnspliceError, Icons.Filled.Error)
 }
@@ -207,7 +207,7 @@ private fun NoticeCard(notice: AppNotice) {
                     },
                     contentPadding = PaddingValues(horizontal = 10.dp)
                 ) {
-                    Text(notice.actionLabel, color = UnspliceMint, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(notice.actionLabel, color = UnsplicePrimary, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
