@@ -3,7 +3,6 @@ package com.unsplice
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.test.platform.app.InstrumentationRegistry
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -29,7 +28,7 @@ class PodcastArtworkTest {
 
     @Test fun showsInitialsWhenArtworkIsUnavailable() {
         compose.setContent { PodcastArtwork("Example Show", null) }
-        compose.onNodeWithText("EX").assertExists()
+        compose.onNodeWithTag("podcast-artwork-initials-EX").assertExists()
         compose.onNodeWithTag("podcast-artwork-image").assertDoesNotExist()
     }
 
@@ -40,7 +39,7 @@ class PodcastArtworkTest {
             compose.setContent { PodcastArtwork("Example Show", url) }
             checkNotNull(server.takeRequest(10, TimeUnit.SECONDS))
             compose.waitForIdle()
-            compose.onNodeWithText("EX").assertExists()
+            compose.onNodeWithTag("podcast-artwork-initials-EX").assertExists()
             compose.onNodeWithTag("podcast-artwork-image").assertDoesNotExist()
         }
     }
@@ -48,6 +47,6 @@ class PodcastArtworkTest {
     @Test fun keepsInitialsForMalformedArtworkUrl() {
         compose.setContent { PodcastArtwork("Example Show", "http://example.com:999999/art") }
         compose.waitForIdle()
-        compose.onNodeWithText("EX").assertExists()
+        compose.onNodeWithTag("podcast-artwork-initials-EX").assertExists()
     }
 }

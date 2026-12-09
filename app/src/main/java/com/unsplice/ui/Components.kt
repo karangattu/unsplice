@@ -94,6 +94,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag as semanticsTestTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -692,9 +693,12 @@ internal fun PodcastArtwork(title: String, url: String?, size: Dp = 44.dp, corne
         // Covers fade in over the initials, so a loading list never blinks as images arrive.
         Crossfade(targetState = bitmap, animationSpec = tween(UnspliceMotion.Slow), label = "artwork") { loaded ->
             if (loaded == null) {
+                val initials = title.take(2).uppercase()
                 Text(
-                    title.take(2).uppercase(),
-                    modifier = Modifier.clearAndSetSemantics { },
+                    initials,
+                    modifier = Modifier.clearAndSetSemantics {
+                        semanticsTestTag = "podcast-artwork-initials-$initials"
+                    },
                     style = if (size >= 80.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = UnspliceIvory
