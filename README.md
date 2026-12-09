@@ -11,7 +11,7 @@ clear ad breaks on its own. For breaks with less certainty, the player shows a
 
 | Your library | Ad breaks in the player |
 | --- | --- |
-| <img src="artwork/screenshots/01-library.png" alt="Home screen with continue listening and a subscribed show" width="270"> | <img src="artwork/screenshots/03-player-ads.png" alt="Player showing the list of detected ad breaks for an episode" width="270"> |
+| <img src="artwork/screenshots/01-library.png" alt="Home screen with continue listening and a subscribed show" width="270"> | <img src="artwork/screenshots/03-player-ads.png" alt="Player during an ad break, showing the Skip ad button and 14 detected breaks" width="270"> |
 
 | Detected ads on a show page | Search for shows |
 | --- | --- |
