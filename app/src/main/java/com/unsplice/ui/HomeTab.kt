@@ -139,7 +139,7 @@ internal fun HomeTab(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Home", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                UnspliceBrandLockup()
                 if (podcasts.isNotEmpty()) {
                     Text(
                         formatLibrarySummary(podcasts.size, totalUnplayed),

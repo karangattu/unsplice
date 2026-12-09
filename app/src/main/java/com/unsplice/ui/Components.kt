@@ -87,6 +87,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -141,6 +142,30 @@ internal fun DarkSheetSystemBars() {
             }
             if (Build.VERSION.SDK_INT >= 29) it.isNavigationBarContrastEnforced = false
         }
+    }
+}
+
+@Composable
+internal fun UnspliceBrandLockup(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.semantics(mergeDescendants = true) { },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(
+            painter = painterResource(R.drawable.unsplice_logo),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.width(38.dp).height(25.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            "Unsplice",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = UnspliceIvory,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 

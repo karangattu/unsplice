@@ -35,7 +35,7 @@ class HomeScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("Home").assertIsDisplayed()
+        compose.onNodeWithText("Unsplice").assertIsDisplayed()
         compose.onNodeWithText("Tech Talk").assertIsDisplayed()
         compose.onNodeWithText("Auto-skip on").assertIsDisplayed()
         compose.onNodeWithText("3").assertIsDisplayed()
