@@ -3,9 +3,11 @@ package com.unsplice
 import android.content.Context
 import android.os.BatteryManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -245,15 +247,35 @@ suspend fun processEpisode(
     val pcm = File(directory, "audio.pcm")
     val fingerprints = File(directory, "fingerprints.bin")
     val reporter = StepProgressReporter(episodeId, onProgress)
+    var follower: Deferred<Mp3Follow>? = null
     try {
         val candidateUrls = mutableListOf(episode.audioUrl)
         if (!audio.isFile) {
             reporter.beginStage("Downloading episode")
             episode = episode.copy(status = "DOWNLOADING", error = null)
             dao.saveProcessedEpisode(episode)
+            val growth = GrowingFile()
+            // Start analysing the audio as it arrives, so the decode hides inside the
+            // download. Episodes whose feed offers chapters usually need no decode at all,
+            // so those wait until the chapters have been checked.
+            if (episode.chaptersUrl.isNullOrBlank() && episode.pscChaptersJson.isNullOrBlank()) {
+                val handOver = analysisDecodeWorkers(isCharging(context)) > 1
+                follower = async(Dispatchers.IO) {
+                    try {
+                        followMp3(partial, growth, FOLLOW_ENVELOPE_RATE, handOver, shouldStop = { !isActive })
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        AppLog.w("EpisodeProcessor", "Analysis during download failed for $episodeId", t)
+                        Mp3Follow.Unusable
+                    }
+                }
+            }
             val downloadResult = downloadAudioWithUrl(episode.audioUrl, partial) { done, total ->
+                growth.written = done
                 reporter.report(done, total, includeBytes = true)
             }
+            growth.finished = true
             candidateUrls.addAll(downloadResult.redirectUrls)
             candidateUrls.add(downloadResult.finalUrl)
             check(partial.renameTo(audio)) { "Could not save downloaded audio" }
@@ -301,17 +323,38 @@ suspend fun processEpisode(
             val envRate = markerTarget?.rate ?: 10
             var foundMarkers = false
             var foundRepeat = false
+            var spliceScan: Deferred<List<Pair<Segment, Float>>>? = null
 
+            if (foundChapterSponsors) follower?.cancel()
             if (!foundChapterSponsors) {
                 withAnalysisSlot(context) {
                     reporter.beginStage("Decoding audio")
+                    // The splice scan only reads frame headers, so it runs beside the decode.
+                    spliceScan = async {
+                        try {
+                            Mp3SpliceDetector.detect(audio) { ensureActive() }
+                        } catch (_: IOException) {
+                            emptyList()
+                        }
+                    }
+                    val workers = analysisDecodeWorkers(isCharging(context))
                     val analysis = try {
-                        decodeAudioForAnalysis(
+                        val followed = try {
+                            analysisFromFollow(follower?.await(), audio, envRate, workers, probedDurationMs) { done, total ->
+                                reporter.report(done, total)
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            AppLog.w("EpisodeProcessor", "Could not use the analysis made during download for ${episode.id}", e)
+                            null
+                        }
+                        followed ?: decodeAudioForAnalysis(
                             source = audio,
                             targetRate = 8000,
                             envelopeRate = envRate,
                             fingerprint = true,
-                            workers = analysisDecodeWorkers(isCharging(context))
+                            workers = workers
                         ) { done, total -> reporter.report(done, total) }
                     } catch (e: InterruptedException) {
                         throw e
@@ -418,15 +461,11 @@ suspend fun processEpisode(
 
             val timestampsAligned = hasTrustedJsonChapters(analysisDurationMs, rssDurationMs)
             val spliceSegments = if (!foundChapterSponsors && !foundMarkers) {
-                withAnalysisSlot(context) {
-                    val scanContext = currentCoroutineContext()
-                    try {
-                        Mp3SpliceDetector.detect(audio) { scanContext.ensureActive() }
-                    } catch (_: IOException) {
-                        emptyList()
-                    }
-                }
-            } else emptyList()
+                spliceScan?.await().orEmpty()
+            } else {
+                spliceScan?.cancel()
+                emptyList()
+            }
 
             val rawTranscriptSegments = if (!episode.transcriptUrl.isNullOrBlank()) {
                 try {
@@ -485,6 +524,7 @@ suspend fun processEpisode(
         dao.saveProcessedEpisode(episode.copy(status = "FAILED", error = e.message ?: "Processing failed"))
         throw e
     } finally {
+        follower?.cancel()
         EpisodeProgressTracker.clear(episodeId)
         pcm.delete()
     }
@@ -548,31 +588,36 @@ internal fun writePackedFingerprints(file: File, packed: LongArray) {
 }
 
 internal fun readPackedFingerprints(file: File): LongArray {
-    // Streamed in fixed-size records: a long episode's fingerprint file must not be held twice in memory.
+    // Read in blocks of whole records: a long episode's fingerprint file must not be held
+    // twice in memory, and one read call per record is slow.
     val count = (file.length() / RECORD_BYTES).toInt()
     val result = LongArray(count)
-    file.inputStream().buffered(65536).use { input ->
-        val record = ByteArray(RECORD_BYTES)
-        for (i in 0 until count) {
-            var read = 0
-            while (read < RECORD_BYTES) {
-                val n = input.read(record, read, RECORD_BYTES - read)
-                if (n < 0) return result
-                read += n
+    val block = ByteArray(RECORD_BYTES * 4096)
+    var i = 0
+    file.inputStream().use { input ->
+        while (i < count) {
+            val wanted = minOf(block.size, (count - i) * RECORD_BYTES)
+            var filled = 0
+            while (filled < wanted) {
+                val n = input.read(block, filled, wanted - filled)
+                if (n < 0) break
+                filled += n
             }
-            val h = ((record[0].toInt() and 0xFF) shl 24) or
-                ((record[1].toInt() and 0xFF) shl 16) or
-                ((record[2].toInt() and 0xFF) shl 8) or
-                (record[3].toInt() and 0xFF)
-            val t = ((record[4].toLong() and 0xFF) shl 56) or
-                ((record[5].toLong() and 0xFF) shl 48) or
-                ((record[6].toLong() and 0xFF) shl 40) or
-                ((record[7].toLong() and 0xFF) shl 32) or
-                ((record[8].toLong() and 0xFF) shl 24) or
-                ((record[9].toLong() and 0xFF) shl 16) or
-                ((record[10].toLong() and 0xFF) shl 8) or
-                (record[11].toLong() and 0xFF)
-            result[i] = (h.toLong() shl 32) or (t and 0xffffffffL)
+            var at = 0
+            while (at + RECORD_BYTES <= filled) {
+                val h = ((block[at].toInt() and 0xFF) shl 24) or
+                    ((block[at + 1].toInt() and 0xFF) shl 16) or
+                    ((block[at + 2].toInt() and 0xFF) shl 8) or
+                    (block[at + 3].toInt() and 0xFF)
+                // The time is stored in eight bytes but only its low four are ever set.
+                val t = ((block[at + 8].toLong() and 0xFF) shl 24) or
+                    ((block[at + 9].toLong() and 0xFF) shl 16) or
+                    ((block[at + 10].toLong() and 0xFF) shl 8) or
+                    (block[at + 11].toLong() and 0xFF)
+                result[i++] = (h.toLong() shl 32) or t
+                at += RECORD_BYTES
+            }
+            if (filled < wanted) break
         }
     }
     return result

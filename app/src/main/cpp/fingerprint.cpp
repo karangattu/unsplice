@@ -12,6 +12,7 @@ constexpr int kHop = 256;
 constexpr size_t kChunkFrames = 1000;
 constexpr size_t kChunkSamples = kChunkFrames * kHop;
 constexpr size_t kOverlapSamples = 64 * kHop + kFftSize;
+constexpr int64_t kAnchorStride = 4 * kHop;
 
 struct Peak { int bin; int frame; };
 struct FramePeaks {
@@ -152,23 +153,45 @@ StreamingAudioAnalyzer::StreamingAudioAnalyzer(
     int targetRate,
     int envelopeRate,
     bool enableFingerprint,
-    int64_t startSample
+    int64_t startInputSample
 )
     : sampleRate_(sampleRate),
       channels_(channels > 0 ? channels : 1),
       targetRate_(targetRate > 0 ? targetRate : 8000),
       envelopeRate_(std::clamp(envelopeRate, 0, targetRate_)),
       enableFingerprint_(enableFingerprint),
-      frameOffset_(static_cast<int>((kHop - startSample % kHop) % kHop)) {
+      startInput_(startInputSample > 0 ? startInputSample : 0) {
     if (sampleRate_ < targetRate_) sampleRate_ = targetRate_;
-    // Frames are on the global grid, so the clock starts at the first frame, not at the first sample.
-    timeOffsetMs_ = static_cast<uint32_t>((static_cast<int64_t>(frameOffset_) * 1000) / targetRate_);
     if (enableFingerprint_) pcm_.reserve(kChunkSamples + kOverlapSamples + 8192);
 }
 
 void StreamingAudioAnalyzer::configure(int sampleRate, int channels) {
-    if (sampleRate > 0) sampleRate_ = sampleRate >= targetRate_ ? sampleRate : targetRate_;
+    if (sampleRate > 0) {
+        int rate = sampleRate >= targetRate_ ? sampleRate : targetRate_;
+        // A decoder may correct its rate before the first buffer (HE-AAC doubles it); the
+        // start position was counted at the old rate.
+        if (!started_ && rate != sampleRate_) startInput_ = startInput_ * rate / sampleRate_;
+        sampleRate_ = rate;
+    }
     if (channels > 0) channels_ = channels;
+}
+
+void StreamingAudioAnalyzer::alignToStart() {
+    started_ = true;
+    if (startInput_ <= 0) return;
+    // The state a decode from sample zero has on reaching startInput_: where the resampler
+    // is in its cycle, how many target-rate samples it has emitted, and from that the
+    // envelope bin and the fingerprint frame the next sample belongs to.
+    const int64_t scaled = startInput_ * targetRate_;
+    phase_ = scaled % sampleRate_;
+    const int64_t emitted = scaled / sampleRate_;
+    if (envelopeRate_ > 0) {
+        envPhase_ = static_cast<int>((emitted * envelopeRate_) % targetRate_);
+        envStartBin_ = (emitted * envelopeRate_) / targetRate_;
+    }
+    // Anchors sit on every fourth frame, so the frame grid has to match modulo four frames.
+    frameOffset_ = static_cast<int>((kAnchorStride - emitted % kAnchorStride) % kAnchorStride);
+    timeOffsetMs_ = static_cast<uint32_t>(((emitted + frameOffset_) * 1000) / targetRate_);
 }
 
 inline void StreamingAudioAnalyzer::pushResampledSample(int16_t sample) {
@@ -189,6 +212,7 @@ inline void StreamingAudioAnalyzer::pushResampledSample(int16_t sample) {
 
 void StreamingAudioAnalyzer::feedPcmBytes(const uint8_t* bytes, size_t byteLength) {
     if (!bytes || byteLength == 0 || finished_) return;
+    if (!started_) alignToStart();
     const size_t frameBytes = static_cast<size_t>(channels_) * 2;
     const size_t frameCount = byteLength / frameBytes;
     const int sr = sampleRate_;

@@ -16,6 +16,33 @@ internal class SegmentAnalysis(
     val fingerprints: LongArray
 )
 
+/**
+ * Cuts one worker's output down to the part it keeps. The analyzer reports absolute
+ * fingerprint times and says which absolute bin its envelope starts at, so nothing is
+ * shifted here: fingerprints in [keepStartMs, keepEndMs) stay, and so do the envelope bins
+ * from the one holding keepStartMs up to the one holding keepEndMs. Both ends round the
+ * same way, so neighbouring ranges leave no bin between them unfilled.
+ */
+internal fun keptSegment(
+    fingerprints: LongArray,
+    envelope: IntArray,
+    envelopeStartBin: Long,
+    keepStartMs: Long,
+    keepEndMs: Long,
+    envelopeRate: Int
+): SegmentAnalysis {
+    val size = envelope.size.toLong()
+    val from = (keepStartMs * envelopeRate / 1000 - envelopeStartBin).coerceIn(0L, size).toInt()
+    val to = (keepEndMs * envelopeRate / 1000 - envelopeStartBin).coerceIn(from.toLong(), size).toInt()
+    var kept = 0
+    val inRange = LongArray(fingerprints.size)
+    for (p in fingerprints) {
+        val timeMs = p and 0xffffffffL
+        if (timeMs >= keepStartMs && timeMs < keepEndMs) inRange[kept++] = p
+    }
+    return SegmentAnalysis((envelopeStartBin + from).toInt(), envelope.copyOfRange(from, to), inRange.copyOf(kept))
+}
+
 internal class MergedAnalysis(val envelope: IntArray, val fingerprints: LongArray)
 
 internal fun mergeAnalysisSegments(

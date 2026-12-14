@@ -51,4 +51,24 @@ class AnalysisMergeTest {
         assertArrayEquals(IntArray(10), merged.envelope)
         assertEquals(0, merged.fingerprints.size)
     }
+
+    @Test
+    fun keptSegmentCutsAbsoluteOutputToItsRange() {
+        // A worker that started at bin 40 (10 s at 4 Hz) and keeps 15 s to 20 s.
+        val envelope = IntArray(60) { it }
+        val fingerprints = longArrayOf(
+            packFingerprint(1, 14_999), packFingerprint(2, 15_000), packFingerprint(3, 19_999), packFingerprint(4, 20_000)
+        )
+        val kept = keptSegment(fingerprints, envelope, envelopeStartBin = 40, keepStartMs = 15_000, keepEndMs = 20_000, envelopeRate = 4)
+        assertEquals(60, kept.startBin)
+        assertArrayEquals(IntArray(20) { it + 20 }, kept.envelope)
+        assertArrayEquals(longArrayOf(packFingerprint(2, 15_000), packFingerprint(3, 19_999)), kept.fingerprints)
+    }
+
+    @Test
+    fun keptSegmentStaysInsideWhatWasDecoded() {
+        val kept = keptSegment(LongArray(0), IntArray(8) { it }, envelopeStartBin = 4, keepStartMs = 0, keepEndMs = 60_000, envelopeRate = 4)
+        assertEquals(4, kept.startBin)
+        assertArrayEquals(IntArray(8) { it }, kept.envelope)
+    }
 }

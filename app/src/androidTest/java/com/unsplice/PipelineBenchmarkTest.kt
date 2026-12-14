@@ -112,7 +112,11 @@ class PipelineBenchmarkTest {
         if (failures.isNotEmpty()) throw AssertionError(failures.first())
     }
 
-    /** Serial vs parallel analysis on the same file, with the merged envelope and fingerprints dumped for diffing. */
+    /**
+     * MediaCodec and the in-process MP3 decoder, each on one worker and on four, on the same
+     * file. Every run is compared with the first: identical fingerprints (hash and time),
+     * identical hashes at any time, and envelope bins within one level.
+     */
     @Test
     fun benchmarkParallelAccuracy() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -120,32 +124,34 @@ class PipelineBenchmarkTest {
         val source = File(dir, "bench.mp3")
         assumeTrue("Push a long episode to ${source.absolutePath} first", source.isFile)
 
-        val t0 = System.nanoTime()
-        val serial = runBlocking { decodeAudioForAnalysis(source, 8000, 16, true, workers = 1) }
-        val serialMs = (System.nanoTime() - t0) / 1_000_000
-        val t1 = System.nanoTime()
-        val parallel = runBlocking { decodeAudioForAnalysis(source, 8000, 16, true, workers = 4) }
-        val parallelMs = (System.nanoTime() - t1) / 1_000_000
-
-        val serialSet = serial.fingerprints.toHashSet()
-        val shared = parallel.fingerprints.count { it in serialSet }
-        val serialHashes = serial.fingerprints.map { it ushr 32 }.toHashSet()
-        val hashShared = parallel.fingerprints.count { (it ushr 32) in serialHashes }
-        val bins = minOf(serial.envelope.size, parallel.envelope.size)
-        var close = 0
-        var sum = 0L
-        for (i in 0 until bins) {
-            val d = kotlin.math.abs(serial.envelope[i] - parallel.envelope[i])
-            sum += d
-            if (d <= 1) close++
+        fun run(label: String, native: Boolean, workers: Int): DecodedAudioAnalysis {
+            lateinit var result: DecodedAudioAnalysis
+            timed(label) {
+                result = runBlocking { decodeAudioForAnalysis(source, 8000, 16, true, workers = workers, nativeMp3 = native) }
+            }
+            return result
         }
-        Log.i(tag, "serial ${serialMs} ms, parallel ${parallelMs} ms")
-        Log.i(tag, "fingerprints serial ${serial.fingerprints.size} parallel ${parallel.fingerprints.size} shared $shared hashShared $hashShared")
-        Log.i(tag, "envelope bins $bins within1 $close meanDiff ${if (bins > 0) sum.toDouble() / bins else 0.0}")
-        File(dir, "serial.env").writeText(serial.envelope.joinToString("\n"))
-        File(dir, "parallel.env").writeText(parallel.envelope.joinToString("\n"))
-        File(dir, "serial.fp").writeText(serial.fingerprints.joinToString("\n"))
-        File(dir, "parallel.fp").writeText(parallel.fingerprints.joinToString("\n"))
+        fun compare(label: String, reference: DecodedAudioAnalysis, other: DecodedAudioAnalysis) {
+            val exact = reference.fingerprints.toHashSet()
+            val hashes = reference.fingerprints.map { it ushr 32 }.toHashSet()
+            val bins = minOf(reference.envelope.size, other.envelope.size)
+            var close = 0
+            for (i in 0 until bins) if (kotlin.math.abs(reference.envelope[i] - other.envelope[i]) <= 1) close++
+            val line = "$label: fingerprints ${other.fingerprints.size} of ${reference.fingerprints.size}, " +
+                "identical ${other.fingerprints.count { it in exact }}, same hash ${other.fingerprints.count { (it ushr 32) in hashes }}, " +
+                "envelope within 1: $close/$bins"
+            Log.i(tag, line)
+            sink.appendLine(line)
+        }
+
+        val codecSerial = run("MediaCodec, 1 worker", native = false, workers = 1)
+        val codecParallel = run("MediaCodec, 4 workers", native = false, workers = 4)
+        val nativeSerial = run("in-process MP3, 1 worker", native = true, workers = 1)
+        val nativeParallel = run("in-process MP3, 4 workers", native = true, workers = 4)
+        compare("MediaCodec 4 workers vs 1", codecSerial, codecParallel)
+        compare("in-process 4 workers vs 1", nativeSerial, nativeParallel)
+        compare("in-process vs MediaCodec", codecSerial, nativeSerial)
+        File(context.filesDir, "benchmark-accuracy.txt").writeText(sink.toString())
     }
 
     @Test
@@ -222,15 +228,23 @@ class PipelineBenchmarkTest {
         lateinit var analysis: DecodedAudioAnalysis
         repeat(2) { run ->
             timed("decode + native analysis (serial) #$run") {
-                analysis = runBlocking { decodeAudioForAnalysis(source, targetRate = 8000, envelopeRate = 16, fingerprint = true, workers = 1) }
+                analysis = runBlocking { decodeAudioForAnalysis(source, targetRate = 8000, envelopeRate = 16, fingerprint = true, workers = 1, nativeMp3 = false) }
             }
         }
         sink.appendLine("serial fingerprints: ${analysis.fingerprints.size}, envelope: ${analysis.envelope.size}")
 
         lateinit var parallel: DecodedAudioAnalysis
         timed("decode + native analysis (4 workers)") {
-            parallel = runBlocking { decodeAudioForAnalysis(source, targetRate = 8000, envelopeRate = 16, fingerprint = true, workers = 4) }
+            parallel = runBlocking { decodeAudioForAnalysis(source, targetRate = 8000, envelopeRate = 16, fingerprint = true, workers = 4, nativeMp3 = false) }
         }
+        for (workers in intArrayOf(1, 2, 4)) {
+            repeat(2) { run ->
+                timed("in-process MP3 decode + analysis ($workers workers) #$run") {
+                    runBlocking { decodeAudioForAnalysis(source, targetRate = 8000, envelopeRate = 16, fingerprint = true, workers = workers) }
+                }
+            }
+        }
+        timed("mp3 frame index scan") { scanMp3(source) }
         val serialSet = analysis.fingerprints.toHashSet()
         val shared = parallel.fingerprints.count { it in serialSet }
         val bins = minOf(analysis.envelope.size, parallel.envelope.size)

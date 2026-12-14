@@ -1,5 +1,6 @@
 #include <jni.h>
 #include "fingerprint.h"
+#include "mp3_analyzer.h"
 #include <fstream>
 #include <vector>
 
@@ -55,9 +56,9 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_unsplice_NativeFingerprint_gene
 }
 
 extern "C" JNIEXPORT jlong JNICALL Java_com_unsplice_NativeFingerprint_createAnalyzer(
-    JNIEnv*, jobject, jint sampleRate, jint channels, jint targetRate, jint envelopeRate, jboolean enableFingerprint, jlong startSample
+    JNIEnv*, jobject, jint sampleRate, jint channels, jint targetRate, jint envelopeRate, jboolean enableFingerprint, jlong startInputSample
 ) {
-    auto* analyzer = new StreamingAudioAnalyzer(sampleRate, channels, targetRate, envelopeRate, enableFingerprint == JNI_TRUE, startSample);
+    auto* analyzer = new StreamingAudioAnalyzer(sampleRate, channels, targetRate, envelopeRate, enableFingerprint == JNI_TRUE, startInputSample);
     return reinterpret_cast<jlong>(analyzer);
 }
 
@@ -119,4 +120,71 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_unsplice_NativeFingerprint_analy
 
 extern "C" JNIEXPORT void JNICALL Java_com_unsplice_NativeFingerprint_destroyAnalyzer(JNIEnv*, jobject, jlong handle) {
     delete reinterpret_cast<StreamingAudioAnalyzer*>(handle);
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_com_unsplice_NativeFingerprint_analyzerEnvelopeStartBin(JNIEnv*, jobject, jlong handle) {
+    if (!handle) return 0;
+    return reinterpret_cast<StreamingAudioAnalyzer*>(handle)->envelopeStartBin();
+}
+
+namespace {
+
+jlongArray toLongArray(JNIEnv* env, const jlong* data, size_t size) {
+    jlongArray result = env->NewLongArray(static_cast<jsize>(size));
+    if (result && size > 0) env->SetLongArrayRegion(result, 0, static_cast<jsize>(size), data);
+    return result;
+}
+
+}  // namespace
+
+extern "C" JNIEXPORT jlong JNICALL Java_com_unsplice_NativeFingerprint_createMp3(
+    JNIEnv*, jobject, jint targetRate, jint envelopeRate, jboolean enableFingerprint, jlong startTicks, jlong baseOffset, jboolean scanOnly, jint leadingSkip
+) {
+    return reinterpret_cast<jlong>(new Mp3Analyzer(
+        targetRate, envelopeRate, enableFingerprint == JNI_TRUE, startTicks, baseOffset, scanOnly == JNI_TRUE, leadingSkip));
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_com_unsplice_NativeFingerprint_feedMp3(
+    JNIEnv* env, jobject, jlong handle, jbyteArray bytesArray, jint size, jboolean last
+) {
+    if (!handle) return Mp3Analyzer::kNotMp3;
+    auto* mp3 = reinterpret_cast<Mp3Analyzer*>(handle);
+    if (bytesArray && size > 0 && size <= env->GetArrayLength(bytesArray)) {
+        env->GetByteArrayRegion(bytesArray, 0, size, reinterpret_cast<jbyte*>(mp3->appendSpace(static_cast<size_t>(size))));
+    }
+    return mp3->decode(last == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_unsplice_NativeFingerprint_mp3SeekPoints(JNIEnv* env, jobject, jlong handle) {
+    if (!handle) return env->NewLongArray(0);
+    const auto& points = reinterpret_cast<Mp3Analyzer*>(handle)->seekPoints();
+    return toLongArray(env, reinterpret_cast<const jlong*>(points.data()), points.size());
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_unsplice_NativeFingerprint_finishMp3(JNIEnv* env, jobject, jlong handle) {
+    if (!handle) return env->NewLongArray(0);
+    auto* mp3 = reinterpret_cast<Mp3Analyzer*>(handle);
+    mp3->finish();
+    auto* analyzer = mp3->analyzer();
+    if (!analyzer) return env->NewLongArray(0);
+    const auto& fp = analyzer->fingerprints();
+    return toLongArray(env, reinterpret_cast<const jlong*>(fp.data()), fp.size());
+}
+
+extern "C" JNIEXPORT jintArray JNICALL Java_com_unsplice_NativeFingerprint_mp3Envelope(JNIEnv* env, jobject, jlong handle) {
+    auto* analyzer = handle ? reinterpret_cast<Mp3Analyzer*>(handle)->analyzer() : nullptr;
+    if (!analyzer) return env->NewIntArray(0);
+    const auto& ev = analyzer->envelope();
+    jintArray result = env->NewIntArray(static_cast<jsize>(ev.size()));
+    if (result && !ev.empty()) env->SetIntArrayRegion(result, 0, static_cast<jsize>(ev.size()), reinterpret_cast<const jint*>(ev.data()));
+    return result;
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_com_unsplice_NativeFingerprint_mp3EnvelopeStartBin(JNIEnv*, jobject, jlong handle) {
+    auto* analyzer = handle ? reinterpret_cast<Mp3Analyzer*>(handle)->analyzer() : nullptr;
+    return analyzer ? analyzer->envelopeStartBin() : 0;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_unsplice_NativeFingerprint_destroyMp3(JNIEnv*, jobject, jlong handle) {
+    delete reinterpret_cast<Mp3Analyzer*>(handle);
 }
