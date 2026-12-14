@@ -6,7 +6,7 @@ Use Discover to find a podcast or enter a feed URL. In Library, open a podcast t
 
 Playing or queueing an episode downloads it and finds its ads in the background, so by the time the queue reaches it the ads are known. Until then it streams. Once the download exists the queue item switches to it, because a stream can carry different ads from the file that was analysed. An episode that plays to the end is marked as played.
 
-The matcher excludes the first three minutes and matches lasting three minutes or more. The fingerprint generator streams decoded PCM through a native analyzer; its speed, accuracy, and memory use on real episodes have not been measured.
+The matcher excludes the first three minutes and matches lasting three minutes or more. The fingerprint generator streams decoded PCM through a native analyzer. MP3 episodes are decoded in-process by the vendored minimp3 decoder (`app/src/main/cpp/third_party/minimp3`), split across the phone's performance cores, and the analysis starts while the episode is still downloading; other formats go through MediaCodec. [benchmarking.md](benchmarking.md) has emulator timings; speed, accuracy, and memory use on real phones and real episodes have not been measured.
 
 ## Ad detection
 
@@ -45,11 +45,13 @@ To build, install Android SDK 36, NDK 27.1.12297006, CMake 3.22.1, and a JDK 17 
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-To run the host native smoke test with a C++17 compiler:
+To run the host native smoke tests with a C++17 compiler, from the repository root:
 
 ```sh
 clang++ -O2 -std=c++17 tests/fingerprint_test.cpp app/src/main/cpp/fingerprint.cpp -o /tmp/unsplice-fingerprint-test
 /tmp/unsplice-fingerprint-test
+clang++ -O2 -std=c++17 tests/mp3_analyzer_test.cpp app/src/main/cpp/mp3_analyzer.cpp app/src/main/cpp/fingerprint.cpp -o /tmp/unsplice-mp3-test
+/tmp/unsplice-mp3-test
 ```
 
 ## Install on an Android phone or tablet
