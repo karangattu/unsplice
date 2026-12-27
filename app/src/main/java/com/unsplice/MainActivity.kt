@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -772,7 +773,8 @@ private fun UnspliceApp() {
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { if (!playerExpanded) NoticeHost() },
             bottomBar = {
-                Column {
+                // The navigation bar pads itself past the system bar; with the side rail nothing else would.
+                Column(if (expandedLayout) Modifier.navigationBarsPadding() else Modifier) {
                     // The last failure and the last episode stay on screen while their views animate out.
                     val failure = retainLast(playbackFailure)
                     AnimatedVisibility(
