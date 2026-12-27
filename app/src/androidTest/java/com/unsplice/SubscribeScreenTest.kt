@@ -1,23 +1,28 @@
 package com.unsplice
 
 import android.Manifest
-import android.os.Build
 import android.content.pm.PackageManager
+import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.core.content.ContextCompat
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
-import androidx.test.platform.app.InstrumentationRegistry
-import androidx.core.content.ContextCompat
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -37,13 +42,15 @@ class SubscribeScreenTest {
             compose.onNodeWithText("Feed URL").performTextInput(server.url("/feed").toString())
             compose.onNodeWithText("Subscribe").performClick()
             compose.onNodeWithText("Home").performClick()
-            compose.waitUntil(15000) { compose.onAllNodes(androidx.compose.ui.test.hasText(show)).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText(show).performClick()
+            compose.waitUntil(15000) { runCatching { compose.onNodeWithTag("library").performScrollToNode(hasText(show)) }.isSuccess }
+            // A notice can cover the bottom of the list, so click through semantics rather than touch.
+            compose.onNodeWithText(show).performSemanticsAction(SemanticsActions.OnClick)
             compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText("Device Test Episode")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Device Test Episode").assertExists()
+            compose.onNodeWithContentDescription("More options for Device Test Episode").performClick()
             compose.onNodeWithText("Download").performClick()
-            compose.waitUntil(60000) { compose.onAllNodes(hasContentDescription("Delete download")).fetchSemanticsNodes().isNotEmpty() }
-            val play = compose.onNodeWithText("Play").performScrollTo()
+            compose.waitUntil(60000) { compose.onAllNodes(hasContentDescription("Downloaded")).fetchSemanticsNodes().isNotEmpty() }
+            val play = compose.onNodeWithContentDescription("Play Device Test Episode").performScrollTo()
             // The equalizer keeps animating while playback runs.
             compose.mainClock.autoAdvance = false
             play.performClick()
@@ -74,9 +81,11 @@ class SubscribeScreenTest {
                 compose.onNodeWithText("Feed URL").performTextInput(server.url("/feed").toString())
                 compose.onNodeWithText("Subscribe").performClick()
                 compose.onNodeWithText("Home").performClick()
-                compose.waitUntil(15000) { compose.onAllNodes(androidx.compose.ui.test.hasText(show)).fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText(show).performClick()
+                compose.waitUntil(15000) { runCatching { compose.onNodeWithTag("library").performScrollToNode(hasText(show)) }.isSuccess }
+                // A notice can cover the bottom of the list, so click through semantics rather than touch.
+                compose.onNodeWithText(show).performSemanticsAction(SemanticsActions.OnClick)
                 compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasText(episode)).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithContentDescription("More options for $episode").performClick()
                 compose.onNodeWithText("Download").performClick()
                 var deny: AccessibilityNodeInfo? = null
                 compose.waitUntil(10000) {

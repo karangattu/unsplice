@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,11 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.RssFeed
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -70,20 +67,8 @@ internal fun DiscoverTab(
     var showFeedForm by rememberSaveable { mutableStateOf(false) }
     val chevronTurn by animateFloatAsState(if (showFeedForm) 180f else 0f, tween(UnspliceMotion.Standard), label = "feedFormChevron")
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                UnspliceBrandLockup(Modifier.weight(1f))
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = UnspliceSlate)
-                }
-            }
-            Text(
-                "Find shows to listen ad-free",
-                style = MaterialTheme.typography.bodySmall,
-                color = UnspliceSlate,
-                modifier = Modifier.padding(top = 3.dp)
-            )
-            Spacer(Modifier.height(12.dp))
+        UnspliceTopBar(title = { TopBarTitle("Discover") }, actions = { SettingsAction(onOpenSettings) })
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) {
             UnspliceSearchField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,

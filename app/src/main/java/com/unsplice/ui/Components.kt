@@ -21,12 +21,15 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,29 +39,31 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -67,6 +72,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -87,11 +94,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag as semanticsTestTag
@@ -167,6 +175,49 @@ internal fun UnspliceBrandLockup(modifier: Modifier = Modifier) {
             maxLines = 1,
             softWrap = false
         )
+    }
+}
+
+/** The one top app bar: every screen gets the same height, title style and back button. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun UnspliceTopBar(
+    title: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    TopAppBar(
+        title = title,
+        modifier = modifier,
+        navigationIcon = {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+            }
+        },
+        actions = actions,
+        // The app scaffold already pads its content past the status bar.
+        windowInsets = WindowInsets(0),
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = UnspliceInk,
+            titleContentColor = UnspliceIvory,
+            navigationIconContentColor = UnspliceIvory,
+            actionIconContentColor = UnspliceIvory
+        )
+    )
+}
+
+@Composable
+internal fun TopBarTitle(text: String) {
+    Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+}
+
+@Composable
+internal fun SettingsAction(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.testTag("open-settings")) {
+        Icon(Icons.Filled.Settings, contentDescription = "Settings")
     }
 }
 
@@ -777,9 +828,8 @@ internal fun EpisodeMetaTexts(
 }
 
 /**
- * The one compact episode row: artwork, shared meta texts, optional star/trailing actions and a
- * mint play button. Used by the Home episodes feed; the show page keeps this row's text block in
- * its expanded card and the queue adds drag/overflow via [trailing].
+ * Compact row for the Home episodes feed: artwork, shared meta texts, an overflow slot and one
+ * play button. Starring lives in the overflow; a starred episode shows a small star.
  */
 @Composable
 internal fun EpisodeRow(
@@ -787,7 +837,6 @@ internal fun EpisodeRow(
     podcast: Podcast?,
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
-    onToggleStar: (() -> Unit)? = null,
     leftSwipe: SwipeAction? = null,
     rightSwipe: SwipeAction? = null,
     trailing: @Composable (() -> Unit)? = null
@@ -809,16 +858,21 @@ internal fun EpisodeRow(
                     PodcastArtwork(podcast?.title ?: episode.title, podcast?.artworkUrl, size = 48.dp, cornerRadius = 12.dp)
                     Spacer(Modifier.width(12.dp))
                     EpisodeMetaTexts(episode, podcast?.title, Modifier.weight(1f))
-                    trailing?.invoke()
-                    if (onToggleStar != null) {
-                        StarToggleButton(starred = episode.starred, onToggle = onToggleStar)
+                    if (episode.starred) {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = "Starred",
+                            tint = UnspliceTangerine,
+                            modifier = Modifier.padding(start = 8.dp).size(16.dp)
+                        )
                     }
+                    trailing?.invoke()
                     FilledIconButton(
                         onClick = onPlay,
                         shape = CircleShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = UnsplicePrimary,
-                            contentColor = UnspliceOnPrimary
+                            containerColor = UnsplicePrimaryContainer,
+                            contentColor = UnsplicePrimary
                         ),
                         modifier = Modifier.size(48.dp)
                     ) {
@@ -847,7 +901,7 @@ internal fun UnspliceSearchField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label) },
+        placeholder = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = true,
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = UnspliceSlate) },
         trailingIcon = if (value.isNotEmpty()) {
@@ -859,16 +913,16 @@ internal fun UnspliceSearchField(
         } else null,
         keyboardOptions = KeyboardOptions(imeAction = imeAction),
         keyboardActions = KeyboardActions(onSearch = { onSubmit() }, onDone = { onSubmit() }),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(50),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = UnsplicePrimary,
-            focusedLabelColor = UnsplicePrimary,
             unfocusedBorderColor = UnspliceOutline,
-            unfocusedLabelColor = UnspliceSlate,
+            focusedPlaceholderColor = UnspliceSlate,
+            unfocusedPlaceholderColor = UnspliceSlate,
             focusedContainerColor = UnspliceSurface,
             unfocusedContainerColor = UnspliceSurface
         ),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = label }
     )
 }
 

@@ -120,13 +120,14 @@ fun formatCompactDuration(ms: Long): String {
     return if (sec == 0L) "${min}m" else "${min}m ${sec}s"
 }
 
-fun formatAdSummary(segments: List<AdSegment>, autoSkip: Boolean = true): String? {
+/** [compact] drops the words that do not fit on one line of an episode row. */
+fun formatAdSummary(segments: List<AdSegment>, autoSkip: Boolean = true, compact: Boolean = false): String? {
     if (segments.isEmpty()) return null
     val autoSkipMs = if (autoSkip) segments.filter { it.confidence >= AUTO_SKIP_CONFIDENCE }.sumOf { (it.endMs - it.startMs).coerceAtLeast(0) } else 0L
     val totalMs = segments.sumOf { (it.endMs - it.startMs).coerceAtLeast(0) }
-    val countLabel = if (segments.size == 1) "1 ad break detected" else "${segments.size} ad breaks detected"
+    val countLabel = (if (segments.size == 1) "1 ad break" else "${segments.size} ad breaks") + if (compact) "" else " detected"
     return when {
-        autoSkipMs > 0 -> "$countLabel \u2022 ${formatCompactDuration(autoSkipMs)} will auto-skip"
+        autoSkipMs > 0 -> "$countLabel \u2022 ${formatCompactDuration(autoSkipMs)} ${if (compact) "auto-skip" else "will auto-skip"}"
         totalMs > 0 -> "$countLabel \u2022 ${formatCompactDuration(totalMs)} total"
         else -> countLabel
     }

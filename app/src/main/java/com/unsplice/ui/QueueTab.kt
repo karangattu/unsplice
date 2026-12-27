@@ -23,12 +23,12 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,7 +37,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,25 +81,25 @@ internal fun QueueTab(
     }
     val haptics = LocalHapticFeedback.current
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                UnspliceBrandLockup(Modifier.weight(1f))
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = UnspliceSlate)
-                }
-                TextButton(
+        UnspliceTopBar(
+            title = { TopBarTitle("Up Next") },
+            actions = {
+                IconButton(
                     onClick = onClearPlayed,
                     enabled = canClearPlayed,
                     modifier = Modifier.testTag("clear-played-queue")
-                ) { Text("Clear played") }
+                ) {
+                    Icon(Icons.Filled.ClearAll, contentDescription = "Clear played")
+                }
+                SettingsAction(onOpenSettings)
             }
-            Text(
-                formatQueueSummary(upcoming.size),
-                style = MaterialTheme.typography.bodySmall.tabular(),
-                color = UnspliceSlate,
-                modifier = Modifier.padding(top = 3.dp)
-            )
-        }
+        )
+        Text(
+            formatQueueSummary(upcoming.size),
+            style = MaterialTheme.typography.bodySmall.tabular(),
+            color = UnspliceSlate,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+        )
         if (upcoming.isEmpty()) {
             Box(Modifier.weight(1f).padding(16.dp), contentAlignment = Alignment.Center) {
                 EmptyStateCard(

@@ -62,7 +62,6 @@ class HomeScreenTest {
         }
         compose.onNodeWithText("No podcasts yet").assertIsDisplayed()
         compose.onNodeWithText("Browse Discover").assertIsDisplayed()
-        compose.onNodeWithTag("library-more-actions").performClick()
         compose.onNodeWithTag("open-settings").assertIsDisplayed()
     }
 }

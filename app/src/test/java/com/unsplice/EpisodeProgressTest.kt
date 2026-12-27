@@ -95,6 +95,7 @@ class EpisodeProgressTest {
         assertEquals("2 ad breaks detected \u2022 1m will auto-skip", formatAdSummary(segments, autoSkip = true))
         assertEquals("2 ad breaks detected \u2022 1m 30s total", formatAdSummary(segments, autoSkip = false))
         assertEquals("1 ad break detected \u2022 30s total", formatAdSummary(listOf(segments.last())))
+        assertEquals("2 ad breaks \u2022 1m auto-skip", formatAdSummary(segments, autoSkip = true, compact = true))
     }
 
     @Test fun filtersAndSortsEpisodesByQueryAndState() {

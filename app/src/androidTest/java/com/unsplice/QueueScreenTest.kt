@@ -4,6 +4,8 @@ import android.content.ComponentName
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -17,9 +19,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.TimeUnit
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -29,7 +32,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import java.util.concurrent.TimeUnit
 
 class QueueScreenTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -66,14 +68,16 @@ class QueueScreenTest {
                 compose.onNodeWithText("Feed URL").performTextInput(server.url("/feed").toString())
                 compose.onNodeWithText("Subscribe").performClick()
                 compose.onNodeWithText("Home").performClick()
-                compose.waitUntil(15000) { compose.onAllNodes(hasText(show)).fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText(show).performClick()
+                compose.waitUntil(15000) { runCatching { compose.onNodeWithTag("library").performScrollToNode(hasText(show)) }.isSuccess }
+                // A notice can cover the bottom of the list, so click through semantics rather than touch.
+                compose.onNodeWithText(show).performSemanticsAction(SemanticsActions.OnClick)
                 compose.waitUntil(10000) { compose.onAllNodes(hasText(first)).fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("add-$first").performSemanticsAction(SemanticsActions.OnClick)
-                compose.onNodeWithTag("episodes").performScrollToNode(hasTestTag("add-$second"))
-                compose.onNodeWithTag("add-$second").performSemanticsAction(SemanticsActions.OnClick)
-                compose.onNodeWithTag("episodes").performScrollToNode(hasTestTag("add-$third"))
-                compose.onNodeWithTag("add-$third").performSemanticsAction(SemanticsActions.OnClick)
+                listOf(first, second, third).forEach { title ->
+                    val menu = hasContentDescription("More options for $title")
+                    compose.onNodeWithTag("episodes").performScrollToNode(hasAnyDescendant(menu))
+                    compose.onNode(menu).performSemanticsAction(SemanticsActions.OnClick)
+                    compose.onNodeWithTag("add-$title").performSemanticsAction(SemanticsActions.OnClick)
+                }
                 compose.onNodeWithText("Up Next").performClick()
                 compose.waitUntil(10000) {
                     compose.onAllNodes(hasTestTag("queue-$second")).fetchSemanticsNodes().isNotEmpty() &&

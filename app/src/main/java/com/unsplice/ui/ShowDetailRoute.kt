@@ -54,9 +54,9 @@ internal fun ShowDetailRoute(
     var episodeQuery by rememberSaveable { mutableStateOf("") }
     var episodeSearchOpen by rememberSaveable { mutableStateOf(false) }
     var expandedSegmentEpisodes by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    var expandedNotesEpisodes by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var expandedEpisodes by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val expandedSegmentSet = remember(expandedSegmentEpisodes) { expandedSegmentEpisodes.toSet() }
-    val expandedNotesSet = remember(expandedNotesEpisodes) { expandedNotesEpisodes.toSet() }
+    val expandedEpisodeSet = remember(expandedEpisodes) { expandedEpisodes.toSet() }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val visibleEpisodes = remember(episodes, episodeQuery, episodeFilter, oldestFirst) {
@@ -79,7 +79,7 @@ internal fun ShowDetailRoute(
         episodeSearchOpen = episodeSearchOpen,
         oldestFirst = oldestFirst,
         expandedSegmentSet = expandedSegmentSet,
-        expandedNotesSet = expandedNotesSet,
+        expandedEpisodeSet = expandedEpisodeSet,
         onBack = onBack,
         onRefresh = {
             scope.launch {
@@ -107,8 +107,8 @@ internal fun ShowDetailRoute(
         onQueryChange = { episodeQuery = it },
         onToggleSort = onToggleSort,
         onSelectSort = onSelectSort,
-        onToggleNotes = { id ->
-            expandedNotesEpisodes = if (id in expandedNotesSet) expandedNotesEpisodes - id else expandedNotesEpisodes + id
+        onToggleExpanded = { id ->
+            expandedEpisodes = if (id in expandedEpisodeSet) expandedEpisodes - id else expandedEpisodes + id
         },
         onToggleSegments = { id ->
             expandedSegmentEpisodes = if (id in expandedSegmentSet) expandedSegmentEpisodes - id else expandedSegmentEpisodes + id

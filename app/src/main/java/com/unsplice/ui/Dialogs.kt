@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FastForward
@@ -369,17 +367,9 @@ internal fun SettingsScreen(
     onDownloadUpdate: (AppRelease) -> Unit,
     onBack: () -> Unit
 ) {
-    Surface(color = UnspliceSurface, modifier = Modifier.fillMaxSize()) {
+    Surface(color = UnspliceInk, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = UnspliceIvory)
-                }
-                Text("Settings", style = MaterialTheme.typography.titleLarge, color = UnspliceIvory)
-            }
+            UnspliceTopBar(title = { TopBarTitle("Settings") }, onBack = onBack)
             SettingsContent(
                 modifier = Modifier.weight(1f),
             trimSilence = trimSilence,

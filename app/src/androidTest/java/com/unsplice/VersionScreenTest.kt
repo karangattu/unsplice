@@ -25,7 +25,6 @@ class VersionScreenTest {
     }
 
     private fun openSettings() {
-        compose.onNodeWithTag("library-more-actions").performClick()
         compose.onNodeWithTag("open-settings").performClick()
     }
 }

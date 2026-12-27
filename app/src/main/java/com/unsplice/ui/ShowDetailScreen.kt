@@ -1,14 +1,11 @@
 package com.unsplice
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -29,46 +26,48 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Unarchive
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -76,6 +75,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,16 +84,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
-
-private enum class EpisodeActionState { Working, NotDownloaded, Ready }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -111,7 +115,7 @@ internal fun ShowDetailScreen(
     episodeSearchOpen: Boolean,
     oldestFirst: Boolean,
     expandedSegmentSet: Set<String>,
-    expandedNotesSet: Set<String>,
+    expandedEpisodeSet: Set<String>,
     queuedEpisodeIds: Set<String> = emptySet(),
     nextEpisodeId: String? = null,
     onBack: () -> Unit,
@@ -124,7 +128,7 @@ internal fun ShowDetailScreen(
     onQueryChange: (String) -> Unit,
     onToggleSort: () -> Unit,
     onSelectSort: (Boolean) -> Unit = {},
-    onToggleNotes: (String) -> Unit,
+    onToggleExpanded: (String) -> Unit,
     onToggleSegments: (String) -> Unit,
     onToggleStar: (Episode) -> Unit,
     onSeekTimestamp: (Episode, Long) -> Unit,
@@ -146,77 +150,65 @@ internal fun ShowDetailScreen(
     val auraColor = rememberPodcastAuraColor(podcast.title, podcast.artworkUrl)
     var showMenuOpen by remember { mutableStateOf(false) }
     var sortMenuOpen by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val headerScrolledAway by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    // Show settings open inside the header, so bring the header back when it has scrolled away.
+    LaunchedEffect(podcastSettingsOpen) {
+        if (podcastSettingsOpen) listState.animateScrollToItem(0)
+    }
+    val searchFocus = remember { FocusRequester() }
+    var focusSearch by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(UnspliceInk)
-                .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = UnspliceIvory
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("All podcasts", color = UnspliceIvory, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-            }
-            Spacer(Modifier.weight(1f))
-            Surface(
-                onClick = onRefresh,
-                enabled = !refreshing,
-                shape = CircleShape,
-                color = UnspliceInk.copy(alpha = 0.22f),
-                border = BorderStroke(1.dp, UnspliceHairline),
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (refreshing) {
-                        CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp, color = UnsplicePrimary)
-                    } else {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh episodes", tint = UnspliceIvory, modifier = Modifier.size(19.dp))
+        UnspliceTopBar(
+            title = {
+                AnimatedVisibility(
+                    visible = headerScrolledAway,
+                    enter = fadeIn(tween(UnspliceMotion.Quick)),
+                    exit = fadeOut(tween(UnspliceMotion.Quick))
+                ) { TopBarTitle(podcast.title) }
+            },
+            onBack = onBack,
+            actions = {
+                IconButton(
+                    onClick = { focusSearch = !episodeSearchOpen; onToggleSearch() },
+                    modifier = Modifier.testTag("toggle-episode-search")
+                ) {
+                    Icon(
+                        if (episodeSearchOpen) Icons.Filled.SearchOff else Icons.Filled.Search,
+                        contentDescription = if (episodeSearchOpen) "Close search" else "Search episodes"
+                    )
+                }
+                IconButton(onClick = onTogglePodcastSettings, modifier = Modifier.testTag("toggle-podcast-settings")) {
+                    Icon(
+                        Icons.Filled.Tune,
+                        contentDescription = "Podcast settings",
+                        tint = if (podcastSettingsOpen) UnsplicePrimary else UnspliceIvory
+                    )
+                }
+                Box {
+                    IconButton(onClick = { showMenuOpen = true }, modifier = Modifier.testTag("show-more-actions")) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Show actions")
+                    }
+                    DropdownMenu(expanded = showMenuOpen, onDismissRequest = { showMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Refresh episodes") },
+                            enabled = !refreshing,
+                            onClick = { showMenuOpen = false; onRefresh() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Archive all played episodes") },
+                            enabled = episodes.any { it.finished && !it.archived },
+                            modifier = Modifier.testTag("archive-played-episodes"),
+                            onClick = { showMenuOpen = false; onArchivePlayedEpisodes() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Unsubscribe & delete downloads", color = MaterialTheme.colorScheme.error) },
+                            onClick = { showMenuOpen = false; onRequestRemovePodcast() }
+                        )
                     }
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            Surface(
-                onClick = onTogglePodcastSettings,
-                shape = CircleShape,
-                color = if (podcastSettingsOpen) UnsplicePrimaryContainer else UnspliceInk.copy(alpha = 0.22f),
-                border = BorderStroke(1.dp, if (podcastSettingsOpen) UnsplicePrimary.copy(alpha = 0.45f) else UnspliceHairline),
-                modifier = Modifier.size(48.dp).testTag("toggle-podcast-settings")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Filled.Settings,
-                        contentDescription = "Podcast settings",
-                        tint = if (podcastSettingsOpen) UnsplicePrimary else UnspliceIvory,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.width(4.dp))
-            Box {
-                IconButton(onClick = { showMenuOpen = true }, modifier = Modifier.testTag("show-more-actions")) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "Show actions", tint = UnspliceIvory)
-                }
-                DropdownMenu(expanded = showMenuOpen, onDismissRequest = { showMenuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Archive all played episodes") },
-                        enabled = episodes.any { it.finished && !it.archived },
-                        modifier = Modifier.testTag("archive-played-episodes"),
-                        onClick = { showMenuOpen = false; onArchivePlayedEpisodes() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Unsubscribe & delete downloads", color = MaterialTheme.colorScheme.error) },
-                        onClick = { showMenuOpen = false; onRequestRemovePodcast() }
-                    )
-                }
-            }
-        }
+        )
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = onRefresh,
@@ -224,8 +216,9 @@ internal fun ShowDetailScreen(
         ) {
             LazyColumn(
                 Modifier.fillMaxSize().testTag("episodes"),
-                contentPadding = PaddingValues(bottom = 80.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                state = listState,
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
             item(key = "show-header") {
                 Column {
@@ -378,13 +371,11 @@ internal fun ShowDetailScreen(
             stickyHeader(key = "episode-filters") {
                 Column(Modifier.background(UnspliceInk)) {
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        Modifier.fillMaxWidth().padding(end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf("All", "Unplayed", "Downloaded", "Archived").forEach { filterOption ->
@@ -397,32 +388,12 @@ internal fun ShowDetailScreen(
                             }
                         }
                         Box {
-                        Surface(
-                            onClick = { sortMenuOpen = true },
-                            shape = RoundedCornerShape(50),
-                            color = UnspliceSurface,
-                            border = BorderStroke(1.dp, UnspliceHairline),
-                            modifier = Modifier.height(48.dp).testTag("sort-episodes")
-                        ) {
-                            Row(
-                                Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Filled.SwapVert,
-                                    contentDescription = if (oldestFirst) "Sorted oldest first" else "Sorted newest first",
-                                    tint = if (oldestFirst) UnsplicePrimary else UnspliceSlate,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    if (oldestFirst) "Oldest" else "Newest",
-                                    style = MaterialTheme.typography.labelMedium.tabular(),
-                                    color = if (oldestFirst) UnsplicePrimary else UnspliceSlate,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                        IconButton(onClick = { sortMenuOpen = true }, modifier = Modifier.testTag("sort-episodes")) {
+                            Icon(
+                                Icons.Filled.SwapVert,
+                                contentDescription = if (oldestFirst) "Sorted oldest first" else "Sorted newest first",
+                                tint = if (oldestFirst) UnsplicePrimary else UnspliceSlate
+                            )
                         }
                         DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
                             DropdownMenuItem(
@@ -438,15 +409,23 @@ internal fun ShowDetailScreen(
                         }
                         }
                     }
-                    Column {
+                    if (episodeSearchOpen || episodeQuery.isNotEmpty()) {
                         UnspliceSearchField(
                             value = episodeQuery,
                             onValueChange = onQueryChange,
                             label = "Search episodes",
                             modifier = Modifier
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
+                                .focusRequester(searchFocus)
                                 .testTag("episode-search")
                         )
+                        // Focus only when the user just opened search, not when the header is recomposed by scrolling.
+                        LaunchedEffect(Unit) {
+                            if (focusSearch) {
+                                focusSearch = false
+                                searchFocus.requestFocus()
+                            }
+                        }
                     }
                 }
             }
@@ -468,18 +447,18 @@ internal fun ShowDetailScreen(
                     val hasTranscript = remember(episode.id, episode.status) {
                         File(filesDir, "episodes/${episode.id}/transcript.tsv").isFile
                     }
-                    EpisodeCard(
+                    EpisodeItem(
                         modifier = Modifier.animateItem(),
                         episode = episode,
                         autoSkip = podcast.autoSkip,
                         epSegments = segmentsByEpisode[episode.id].orEmpty(),
                         activeProgress = activeProgressMap[episode.id],
                         hasTranscript = hasTranscript,
-                        notesExpanded = episode.id in expandedNotesSet,
+                        expanded = episode.id in expandedEpisodeSet,
                         segmentsExpanded = episode.id in expandedSegmentSet,
                         inQueue = episode.id in queuedEpisodeIds,
                         isNextInQueue = episode.id == nextEpisodeId,
-                        onToggleNotes = { onToggleNotes(episode.id) },
+                        onToggleExpanded = { onToggleExpanded(episode.id) },
                         onToggleSegments = { onToggleSegments(episode.id) },
                         onToggleStar = { onToggleStar(episode) },
                         onSeekTimestamp = { ms -> onSeekTimestamp(episode, ms) },
@@ -504,19 +483,23 @@ internal fun ShowDetailScreen(
     }
 }
 
+/**
+ * One episode as a compact row: when, title, what is happening to it, one play button and an
+ * overflow. Tapping the row opens the notes, transcript, ad breaks and download underneath.
+ */
 @Composable
-private fun EpisodeCard(
+private fun EpisodeItem(
     modifier: Modifier = Modifier,
     episode: Episode,
     autoSkip: Boolean,
     epSegments: List<AdSegment>,
     activeProgress: EpisodeProgress?,
     hasTranscript: Boolean,
-    notesExpanded: Boolean,
+    expanded: Boolean,
     segmentsExpanded: Boolean,
     inQueue: Boolean,
     isNextInQueue: Boolean,
-    onToggleNotes: () -> Unit,
+    onToggleExpanded: () -> Unit,
     onToggleSegments: () -> Unit,
     onToggleStar: () -> Unit,
     onSeekTimestamp: (Long) -> Unit,
@@ -576,401 +559,328 @@ private fun EpisodeCard(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            color = UnspliceSurface,
-            border = BorderStroke(1.dp, UnspliceHairline)
+            color = UnspliceSurface
         ) {
-        // Notes, ad breaks and progress come and go; the card grows and shrinks to fit them smoothly.
-        Column(Modifier.animateContentSize(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle)).padding(14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                val details = listOfNotNull(
-                    episode.publishedAt?.let(::formatPublished),
-                    progressLabel(episode.positionMs, episode.durationMs, episode.finished)
-                )
+            val isWorking = activeProgress != null || episode.status in listOf("DOWNLOADING", "QUEUED", "PROCESSING")
+            val adSummary = if (episode.status == "READY") formatAdSummary(epSegments, autoSkip, compact = true) else null
+            // Details, ad breaks and progress come and go; the row grows and shrinks to fit them smoothly.
+            Column(Modifier.animateContentSize(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle))) {
                 Row(
-                    Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            onClickLabel = if (expanded) "Hide details" else "Show details",
+                            onClick = onToggleExpanded
+                        )
+                        .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+                        .testTag("episode-row-${episode.id}")
+                        .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (episode.finished) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = UnsplicePrimary, modifier = Modifier.size(14.dp))
-                    }
-                    if (details.isNotEmpty()) {
-                        Text(
-                            details.joinToString(" \u2022 "),
-                            style = MaterialTheme.typography.labelMedium.tabular(),
-                            color = if (episode.finished) UnsplicePrimary.copy(alpha = 0.85f) else UnspliceSlate,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("episode-details-${episode.id}")
-                        )
-                    }
-                }
-                StarToggleButton(
-                    starred = episode.starred,
-                    onToggle = onToggleStar,
-                    modifier = Modifier.size(48.dp).testTag("star-${episode.id}")
-                )
-                Box {
-                    IconButton(
-                        modifier = Modifier.testTag("episode-menu-${episode.id}"),
-                        onClick = { menuOpen = true }
-                    ) {
-                        Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = "More options for ${episode.title}",
-                            tint = UnspliceMuted,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(if (episode.finished) "Mark unplayed" else "Mark played") },
-                            leadingIcon = { Icon(Icons.Filled.CheckCircle, contentDescription = null) },
-                            onClick = { menuOpen = false; onToggleFinished() }
-                        )
-                        if (episode.archived) {
-                            DropdownMenuItem(
-                                text = { Text("Restore episode") },
-                                leadingIcon = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
-                                onClick = { menuOpen = false; onRestore() }
+                    Column(Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (episode.finished) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = UnsplicePrimary, modifier = Modifier.size(14.dp))
+                            }
+                            if (episode.starred) {
+                                Icon(Icons.Filled.Star, contentDescription = "Starred", tint = UnspliceTangerine, modifier = Modifier.size(14.dp))
+                            }
+                            if (downloaded && !isWorking) {
+                                Icon(Icons.Filled.DownloadDone, contentDescription = "Downloaded", tint = UnspliceSlate, modifier = Modifier.size(14.dp))
+                            }
+                            val details = listOfNotNull(
+                                episode.publishedAt?.let(::formatPublished),
+                                progressLabel(episode.positionMs, episode.durationMs, episode.finished)
                             )
-                        } else {
-                            DropdownMenuItem(
-                                text = { Text("Archive episode") },
-                                leadingIcon = { Icon(Icons.Filled.Archive, contentDescription = null) },
-                                onClick = { menuOpen = false; onArchive() }
+                            if (details.isNotEmpty()) {
+                                Text(
+                                    details.joinToString(" \u2022 "),
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    color = if (episode.finished) UnsplicePrimary.copy(alpha = 0.85f) else UnspliceSlate,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("episode-details-${episode.id}")
+                                )
+                            }
+                        }
+                        Text(
+                            episode.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (episode.finished) UnspliceSlate else UnspliceIvory,
+                            maxLines = if (expanded) Int.MAX_VALUE else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                        if (adSummary != null && !expanded) {
+                            Text(
+                                adSummary,
+                                style = MaterialTheme.typography.labelMedium.tabular(),
+                                color = UnspliceTangerine,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 3.dp)
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text("Delete episode", color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                            onClick = { menuOpen = false; onRequestDelete() }
-                        )
                     }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                episode.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (episode.finished) UnspliceSlate else UnspliceIvory,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-            val epDuration = episode.durationMs
-            if (!episode.finished && episode.positionMs > 0 && epDuration != null && epDuration > 0) {
-                Spacer(Modifier.height(10.dp))
-                UnspliceProgressBar(fraction = episode.positionMs.toFloat() / epDuration, height = 3.dp)
-            }
-            if (!episode.description.isNullOrBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    TextButton(
-                        onClick = onToggleNotes,
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("notes-${episode.id}")
+                    Box {
+                        IconButton(
+                            modifier = Modifier.testTag("episode-menu-${episode.id}"),
+                            onClick = { menuOpen = true }
+                        ) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = "More options for ${episode.title}",
+                                tint = UnspliceMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            @Composable
+                            fun Action(label: String, icon: ImageVector, tag: String? = null, danger: Boolean = false, onClick: () -> Unit) {
+                                val error = MaterialTheme.colorScheme.error
+                                DropdownMenuItem(
+                                    text = { Text(label, color = if (danger) error else Color.Unspecified) },
+                                    leadingIcon = {
+                                        if (danger) Icon(icon, contentDescription = null, tint = error)
+                                        else Icon(icon, contentDescription = null)
+                                    },
+                                    modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
+                                    onClick = { menuOpen = false; onClick() }
+                                )
+                            }
+                            if (!isNextInQueue) Action("Play next", Icons.AutoMirrored.Filled.PlaylistPlay, "play-next-${episode.title}", onClick = onPlayNext)
+                            if (!inQueue) Action("Add to Up Next", Icons.AutoMirrored.Filled.PlaylistAdd, "add-${episode.title}", onClick = onAddToQueue)
+                            when {
+                                isWorking -> Action("Cancel download", Icons.Filled.Close, onClick = onCancel)
+                                episode.status != "READY" -> Action("Download", Icons.Filled.Download, "download-${episode.id}", onClick = onDownload)
+                                downloaded -> Action("Delete download", Icons.Filled.DeleteOutline, onClick = onDeleteDownload)
+                            }
+                            Action(
+                                if (episode.starred) "Unstar episode" else "Star episode",
+                                if (episode.starred) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                "star-${episode.id}",
+                                onClick = onToggleStar
+                            )
+                            Action(if (episode.finished) "Mark unplayed" else "Mark played", Icons.Filled.CheckCircle, onClick = onToggleFinished)
+                            if (episode.archived) {
+                                Action("Restore episode", Icons.Filled.Unarchive, onClick = onRestore)
+                            } else {
+                                Action("Archive episode", Icons.Filled.Archive, onClick = onArchive)
+                            }
+                            Action("Delete episode", Icons.Filled.Delete, danger = true, onClick = onRequestDelete)
+                        }
+                    }
+                    FilledIconButton(
+                        onClick = onPlay,
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = UnsplicePrimaryContainer, contentColor = UnsplicePrimary),
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        Text(
-                            if (notesExpanded) "Hide show notes" else "Show notes",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = UnspliceSlate,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            if (notesExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                            contentDescription = null,
-                            tint = UnspliceSlate,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    if (hasTranscript && episode.status == "READY") {
-                        StatusPill(
-                            text = "View transcript",
-                            containerColor = UnspliceSurfaceElevated,
-                            contentColor = UnspliceIvory,
-                            borderColor = UnspliceHairline,
-                            icon = Icons.Filled.Subtitles,
-                            minHeight = 48.dp,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onOpenTranscript)
-                        )
+                        Icon(Icons.Filled.PlayArrow, contentDescription = "Play ${episode.title}", modifier = Modifier.size(22.dp))
                     }
                 }
-                AnimatedVisibility(visible = notesExpanded) {
-                    Column(Modifier.padding(top = 8.dp)) {
-                        Text(
-                            episode.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = UnspliceSlate
-                        )
-                        val timestamps = remember(episode.description) { extractTimestamps(episode.description) }
-                        if (timestamps.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                timestamps.forEach { ts ->
-                                    AssistChip(
-                                        onClick = { onSeekTimestamp(ts.positionMs) },
-                                        shape = RoundedCornerShape(50),
-                                        colors = AssistChipDefaults.assistChipColors(
-                                            containerColor = UnspliceSurfaceElevated,
-                                            labelColor = UnspliceIvory
-                                        ),
-                                        border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = UnspliceHairline),
-                                        label = { Text(ts.label, style = MaterialTheme.typography.labelSmall.tabular(), maxLines = 1, softWrap = false) }
+                val epDuration = episode.durationMs
+                if (!episode.finished && episode.positionMs > 0 && epDuration != null && epDuration > 0) {
+                    Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
+                        UnspliceProgressBar(fraction = episode.positionMs.toFloat() / epDuration, height = 3.dp)
+                    }
+                }
+                val statusText = activeProgress?.summary() ?: when (episode.status) {
+                    "PROCESSING" -> "Finding ads…"
+                    "DOWNLOADING" -> "Downloading episode"
+                    "QUEUED" -> "Queued"
+                    else -> null
+                }
+                if (statusText != null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                statusText,
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                color = UnsplicePrimary,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.testTag("episode-progress-${episode.id}")
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            UnspliceProgressBar(fraction = activeProgress?.percent?.let { it / 100f }, height = 4.dp)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = onCancel, modifier = Modifier.testTag("cancel-${episode.id}")) {
+                            Text("Cancel", color = UnspliceSlate, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+                episode.error?.let { message ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                        if (!isWorking && episode.status != "READY") {
+                            TextButton(onClick = onDownload) { Text("Retry", color = UnsplicePrimary, maxLines = 1, softWrap = false) }
+                        }
+                    }
+                }
+                if (expanded) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val canDownload = !isWorking && episode.status != "READY"
+                        val canReadTranscript = hasTranscript && episode.status == "READY"
+                        if (canDownload || canReadTranscript) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (canDownload) DetailButton("Download", Icons.Filled.Download, onDownload)
+                                if (canReadTranscript) DetailButton("Transcript", Icons.Filled.Subtitles, onOpenTranscript)
+                            }
+                        }
+                        if (episode.status == "READY") {
+                            if (epSegments.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = UnspliceTangerineContainer,
+                                    border = BorderStroke(1.dp, UnspliceTangerine.copy(alpha = 0.28f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .heightIn(min = 48.dp)
+                                        .clickable(onClick = onToggleSegments)
+                                        .testTag("toggle-segments-${episode.id}")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Filled.FastForward, contentDescription = null, tint = UnspliceTangerine, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            formatAdSummary(epSegments, autoSkip).orEmpty(),
+                                            color = UnspliceTangerine,
+                                            style = MaterialTheme.typography.labelMedium.tabular(),
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        // The chevron turns over as the ad list opens and closes.
+                                        val chevronTurn by animateFloatAsState(if (segmentsExpanded) 180f else 0f, tween(UnspliceMotion.Standard), label = "segmentsChevron")
+                                        Icon(
+                                            Icons.Filled.ExpandMore,
+                                            contentDescription = if (segmentsExpanded) "Hide ad segments" else "Show ad segments",
+                                            tint = UnspliceTangerine,
+                                            modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = chevronTurn }
+                                        )
+                                    }
+                                }
+                                AnimatedVisibility(visible = segmentsExpanded) {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = UnspliceSurfaceElevated,
+                                        border = BorderStroke(1.dp, UnspliceHairline),
+                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                    ) {
+                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            AdBreakLegend()
+                                            epSegments.forEachIndexed { idx, seg ->
+                                                if (idx > 0) HorizontalDivider(color = UnspliceHairline)
+                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                                        Text(
+                                                            "${formatTime(seg.startMs)} – ${formatTime(seg.endMs)}",
+                                                            style = MaterialTheme.typography.bodySmall.tabular(),
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = UnspliceIvory,
+                                                            maxLines = 1,
+                                                            softWrap = false
+                                                        )
+                                                        Text(
+                                                            "${formatAdSegmentLabel(seg.source)} • ${adBreakOutcomeLabel(seg)}",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = UnspliceSlate,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    FilledTonalButton(
+                                                        onClick = { onKeepSegment(seg) },
+                                                        modifier = Modifier.heightIn(min = 48.dp),
+                                                        shape = RoundedCornerShape(50),
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                                            containerColor = UnspliceSurfaceBright,
+                                                            contentColor = UnspliceIvory
+                                                        )
+                                                    ) {
+                                                        Text("Keep audio", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (activeProgress == null) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        "No ads found",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = UnspliceMuted
                                     )
+                                    TextButton(
+                                        onClick = onScanAgain,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Refresh, contentDescription = null, tint = UnspliceSlate, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Scan again", style = MaterialTheme.typography.labelMedium, color = UnspliceSlate, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                                    }
                                 }
                             }
                         }
-                    }
-                }
-            } else if (hasTranscript && episode.status == "READY") {
-                Spacer(Modifier.height(8.dp))
-                StatusPill(
-                    text = "View transcript",
-                    containerColor = UnspliceSurfaceElevated,
-                    contentColor = UnspliceIvory,
-                    borderColor = UnspliceHairline,
-                    icon = Icons.Filled.Subtitles,
-                            minHeight = 48.dp,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onOpenTranscript)
-                )
-            }
-            val statusText = activeProgress?.summary() ?: when (episode.status) {
-                "PROCESSING" -> "Finding ads…"
-                "DOWNLOADING" -> "Downloading episode"
-                "QUEUED" -> "Queued"
-                else -> null
-            }
-            if (statusText != null) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    statusText,
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = UnsplicePrimary,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.testTag("episode-progress-${episode.id}")
-                )
-                Spacer(Modifier.height(5.dp))
-                UnspliceProgressBar(
-                    fraction = activeProgress?.percent?.let { it / 100f },
-                    height = 4.dp
-                )
-            }
-            if (episode.status == "READY") {
-                Spacer(Modifier.height(10.dp))
-                if (epSegments.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = UnspliceTangerineContainer,
-                        border = BorderStroke(1.dp, UnspliceTangerine.copy(alpha = 0.28f)),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .heightIn(min = 48.dp)
-                            .clickable(onClick = onToggleSegments)
-                            .testTag("toggle-segments-${episode.id}")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Filled.FastForward, contentDescription = null, tint = UnspliceTangerine, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                formatAdSummary(epSegments, autoSkip).orEmpty(),
-                                color = UnspliceTangerine,
-                                style = MaterialTheme.typography.labelMedium.tabular(),
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            // The chevron turns over as the ad list opens and closes.
-                            val chevronTurn by animateFloatAsState(if (segmentsExpanded) 180f else 0f, tween(UnspliceMotion.Standard), label = "segmentsChevron")
-                            Icon(
-                                Icons.Filled.ExpandMore,
-                                contentDescription = if (segmentsExpanded) "Hide ad segments" else "Show ad segments",
-                                tint = UnspliceTangerine,
-                                modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = chevronTurn }
-                            )
-                        }
-                    }
-                    AnimatedVisibility(visible = segmentsExpanded) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = UnspliceSurfaceElevated,
-                            border = BorderStroke(1.dp, UnspliceHairline),
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                        ) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AdBreakLegend()
-                                epSegments.forEachIndexed { idx, seg ->
-                                    if (idx > 0) HorizontalDivider(color = UnspliceHairline)
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                            Text(
-                                                "${formatTime(seg.startMs)} – ${formatTime(seg.endMs)}",
-                                                style = MaterialTheme.typography.bodySmall.tabular(),
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = UnspliceIvory,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                            Text(
-                                                "${formatAdSegmentLabel(seg.source)} • ${adBreakOutcomeLabel(seg)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = UnspliceSlate,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        FilledTonalButton(
-                                            onClick = { onKeepSegment(seg) },
-                                            modifier = Modifier.heightIn(min = 48.dp),
+                        if (!episode.description.isNullOrBlank()) {
+                            Text(episode.description, style = MaterialTheme.typography.bodySmall, color = UnspliceSlate)
+                            val timestamps = remember(episode.description) { extractTimestamps(episode.description) }
+                            if (timestamps.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    timestamps.forEach { ts ->
+                                        AssistChip(
+                                            onClick = { onSeekTimestamp(ts.positionMs) },
                                             shape = RoundedCornerShape(50),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                            colors = ButtonDefaults.filledTonalButtonColors(
-                                                containerColor = UnspliceSurfaceBright,
-                                                contentColor = UnspliceIvory
-                                            )
-                                        ) {
-                                            Text("Keep audio", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
-                                        }
+                                            colors = AssistChipDefaults.assistChipColors(
+                                                containerColor = UnspliceSurfaceElevated,
+                                                labelColor = UnspliceIvory
+                                            ),
+                                            border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = UnspliceHairline),
+                                            label = { Text(ts.label, style = MaterialTheme.typography.labelSmall.tabular(), maxLines = 1, softWrap = false) }
+                                        )
                                     }
                                 }
                             }
                         }
                     }
-                } else if (activeProgress == null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "No ads found",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = UnspliceMuted
-                        )
-                        TextButton(
-                            onClick = onScanAgain,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, tint = UnspliceSlate, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Scan again", style = MaterialTheme.typography.labelMedium, color = UnspliceSlate, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-            }
-            episode.error?.let {
-                Spacer(Modifier.height(6.dp))
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = onPlay,
-                    shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(start = 14.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = UnsplicePrimary, contentColor = UnspliceOnPrimary)
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Play", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                }
-                val isWorking = activeProgress != null || episode.status in listOf("DOWNLOADING", "QUEUED", "PROCESSING")
-                val actionState = when {
-                    isWorking -> EpisodeActionState.Working
-                    episode.status != "READY" -> EpisodeActionState.NotDownloaded
-                    else -> EpisodeActionState.Ready
-                }
-                AnimatedContent(
-                    targetState = actionState,
-                    transitionSpec = {
-                        (fadeIn(tween(UnspliceMotion.Quick)) + scaleIn(UnspliceMotion.pop(), initialScale = 0.92f))
-                            .togetherWith(fadeOut(tween(UnspliceMotion.Quick)))
-                    },
-                    label = "episodeActionState"
-                ) { state ->
-                    when (state) {
-                        EpisodeActionState.Working -> {
-                            OutlinedButton(
-                                modifier = Modifier.testTag("cancel-${episode.id}"),
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                border = BorderStroke(1.dp, UnspliceHairline),
-                                onClick = onCancel
-                            ) {
-                                Text("Cancel", maxLines = 1, softWrap = false, color = UnspliceSlate)
-                            }
-                        }
-                        EpisodeActionState.NotDownloaded -> {
-                            FilledTonalButton(
-                                onClick = onDownload,
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = UnspliceSurfaceElevated,
-                                    contentColor = UnspliceIvory
-                                )
-                            ) {
-                                Icon(
-                                    if (episode.status == "FAILED") Icons.Filled.Refresh else Icons.Filled.Download,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(if (episode.status == "FAILED") "Retry" else "Download", maxLines = 1, softWrap = false)
-                            }
-                        }
-                        EpisodeActionState.Ready -> Spacer(Modifier.width(0.dp))
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                if (!isNextInQueue) {
-                    IconButton(
-                        modifier = Modifier.size(48.dp).testTag("play-next-${episode.title}"),
-                        onClick = onPlayNext
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.PlaylistPlay,
-                            contentDescription = "Play ${episode.title} next",
-                            tint = UnspliceSlate
-                        )
-                    }
-                }
-                if (!inQueue) {
-                    IconButton(
-                        modifier = Modifier.size(48.dp).testTag("add-${episode.title}"),
-                        onClick = onAddToQueue
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.PlaylistAdd,
-                            contentDescription = "Add to Up Next",
-                            tint = UnspliceSlate
-                        )
-                    }
-                }
-                if (!isWorking && downloaded) {
-                    IconButton(
-                        modifier = Modifier.size(48.dp),
-                        onClick = onDeleteDownload
-                    ) {
-                        Icon(
-                            Icons.Filled.DeleteOutline,
-                            contentDescription = "Delete download",
-                            tint = UnspliceMuted
-                        )
-                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun DetailButton(label: String, icon: ImageVector, onClick: () -> Unit) {
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 18.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = UnspliceSurfaceElevated, contentColor = UnspliceIvory)
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, maxLines = 1, softWrap = false)
     }
 }

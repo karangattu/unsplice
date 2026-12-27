@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items as lazyItems
@@ -43,11 +44,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,6 +63,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -83,8 +83,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Home: continue listening, then shows (searchable/sortable, list or grid) or the cross-show
- * episode feed behind the Episodes segment. Stats and Settings stay dialogs, reached from the
- * header overflow menu.
+ * episode feed behind the Episodes segment. Everything below the segments scrolls as one list.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -120,7 +119,6 @@ internal fun HomeTab(
     var homeSegment by rememberSaveable { mutableStateOf("Shows") }
     var showQuery by rememberSaveable { mutableStateOf("") }
     var sortMode by rememberSaveable { mutableStateOf("Recent") }
-    var actionsMenuOpen by remember { mutableStateOf(false) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     val visiblePodcasts = remember(podcasts, showQuery, sortMode, latestPublishedByPodcast, unplayedCounts) {
         val query = showQuery.trim()
@@ -131,61 +129,123 @@ internal fun HomeTab(
             else -> filtered.sortedWith(compareByDescending<Podcast> { latestPublishedByPodcast[it.id] ?: 0L }.thenBy { it.title.lowercase() })
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                UnspliceBrandLockup()
-                if (podcasts.isNotEmpty()) {
-                    Text(
-                        formatLibrarySummary(podcasts.size, totalUnplayed),
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = UnspliceSlate,
-                        modifier = Modifier.padding(top = 3.dp)
-                    )
-                }
-            }
-            IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = UnspliceIvory)
-            }
-            Box {
-                IconButton(
-                    onClick = { actionsMenuOpen = true },
-                    modifier = Modifier.testTag("library-more-actions")
+    // Shared by the list and the grid, so everything above the shows scrolls away with them.
+    val libraryHeader: @Composable () -> Unit = {
+        Column {
+            if (continueEpisodes.isNotEmpty()) {
+                Text(
+                    "Continue listening",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 2.dp)
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "More actions", tint = UnspliceIvory)
+                    lazyItems(continueEpisodes, key = { it.id }) { ep ->
+                        val pod = podcastsById[ep.podcastId]
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = UnspliceSurface,
+                            border = BorderStroke(1.dp, UnspliceHairline),
+                            modifier = Modifier
+                                .width(268.dp)
+                                .clickable { if (pod != null) onPlayEpisode(ep, pod) }
+                                .testTag("continue-${ep.id}")
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    PodcastArtwork(pod?.title ?: ep.title, pod?.artworkUrl, size = 48.dp, cornerRadius = 12.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    EpisodeMetaTexts(ep, pod?.title, Modifier.weight(1f))
+                                    FilledIconButton(
+                                        onClick = { if (pod != null) onPlayEpisode(ep, pod) },
+                                        shape = CircleShape,
+                                        colors = IconButtonDefaults.filledIconButtonColors(
+                                            containerColor = UnsplicePrimary,
+                                            contentColor = UnspliceOnPrimary
+                                        ),
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Filled.PlayArrow, contentDescription = "Play ${ep.title}", modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                                val epDuration = ep.durationMs
+                                if (epDuration != null && epDuration > 0) {
+                                    Spacer(Modifier.height(10.dp))
+                                    UnspliceProgressBar(fraction = ep.positionMs.toFloat() / epDuration, height = 3.dp)
+                                }
+                            }
+                        }
+                    }
                 }
-                DropdownMenu(expanded = actionsMenuOpen, onDismissRequest = { actionsMenuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(if (gridLayout) "List view" else "Grid view") },
-                        leadingIcon = {
-                            Icon(
-                                if (gridLayout) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
-                                contentDescription = null
+            }
+            UnspliceSearchField(
+                value = showQuery,
+                onValueChange = { showQuery = it },
+                label = "Search shows",
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    formatLibrarySummary(podcasts.size, totalUnplayed),
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = UnspliceSlate,
+                    modifier = Modifier.weight(1f)
+                )
+                Box {
+                    TextButton(onClick = { sortMenuOpen = true }, modifier = Modifier.testTag("library-sort")) {
+                        Icon(Icons.Filled.SwapVert, contentDescription = "Sort shows", tint = UnspliceSlate, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(sortMode, color = UnspliceSlate, maxLines = 1, softWrap = false)
+                    }
+                    DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                        listOf("Recent", "Title", "Unplayed").forEach { mode ->
+                            DropdownMenuItem(
+                                text = { Text(mode) },
+                                leadingIcon = {
+                                    if (mode == sortMode) {
+                                        Icon(Icons.Filled.Check, contentDescription = null, tint = UnsplicePrimary, modifier = Modifier.size(18.dp))
+                                    }
+                                },
+                                onClick = { sortMode = mode; sortMenuOpen = false }
                             )
-                        },
-                        modifier = Modifier.testTag("toggle-library-layout"),
-                        onClick = { actionsMenuOpen = false; onToggleLayout() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Listening stats") },
-                        leadingIcon = { Icon(Icons.Filled.Insights, contentDescription = null) },
-                        modifier = Modifier.testTag("open-stats"),
-                        onClick = { actionsMenuOpen = false; onOpenStats() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Settings") },
-                        leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
-                        modifier = Modifier.testTag("open-settings"),
-                        onClick = { actionsMenuOpen = false; onOpenSettings() }
+                        }
+                    }
+                }
+                IconButton(onClick = onToggleLayout, modifier = Modifier.testTag("toggle-library-layout")) {
+                    Icon(
+                        if (gridLayout) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                        contentDescription = if (gridLayout) "List view" else "Grid view",
+                        tint = UnspliceSlate,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
+            }
+            if (visiblePodcasts.isEmpty()) {
+                EmptyStateCard(
+                    icon = Icons.Filled.Search,
+                    title = "No shows match your search",
+                    subtitle = "Try a different search, or clear it to see all your shows.",
+                    modifier = Modifier.padding(16.dp)
+                )
             }
         }
+    }
+    Column(Modifier.fillMaxSize()) {
+        UnspliceTopBar(
+            title = { UnspliceBrandLockup() },
+            actions = {
+                IconButton(onClick = onOpenStats, modifier = Modifier.testTag("open-stats")) {
+                    Icon(Icons.Filled.Insights, contentDescription = "Listening stats")
+                }
+                SettingsAction(onOpenSettings)
+            }
+        )
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
@@ -279,263 +339,164 @@ internal fun HomeTab(
                     onQueryChange = onSmartQueryChange,
                     onToggleStar = onToggleStar,
                     onToggleFinished = onToggleFinished,
-                    onPlayEpisode = onPlayEpisode,
-                    showHeader = false
+                    onPlayEpisode = onPlayEpisode
                 )
             } else {
-                Column(Modifier.fillMaxSize()) {
-                    if (podcasts.isEmpty()) {
-                        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                if (podcasts.isEmpty()) {
+                    // A list, so pull to refresh and small windows still work with nothing in it.
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        item {
                             EmptyStateCard(
                                 icon = Icons.Filled.Podcasts,
                                 title = "No podcasts yet",
                                 subtitle = "Find shows in Discover or paste an RSS feed URL to start listening without ads.",
                                 actionLabel = "Browse Discover",
-                                onAction = onOpenDiscover
+                                onAction = onOpenDiscover,
+                                modifier = Modifier.padding(16.dp)
                             )
                         }
-                    } else {
-                        if (continueEpisodes.isNotEmpty()) {
-                            Text(
-                                "Continue listening",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 2.dp)
-                            )
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    }
+                } else if (gridLayout) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 148.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        item(key = "library-header", span = { GridItemSpan(maxLineSpan) }) { libraryHeader() }
+                        items(visiblePodcasts, key = { it.id }) { podcast ->
+                            val unplayed = unplayedCounts[podcast.id] ?: 0
+                            Column(
+                                Modifier
+                                    .padding(horizontal = 12.dp)
+                                    .clickable { onSelectPodcast(podcast.id) }
+                                    .padding(bottom = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                lazyItems(continueEpisodes, key = { it.id }) { ep ->
-                                    val pod = podcastsById[ep.podcastId]
-                                    Surface(
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = UnspliceSurface,
-                                        border = BorderStroke(1.dp, UnspliceHairline),
-                                        modifier = Modifier
-                                            .width(268.dp)
-                                            .clickable { if (pod != null) onPlayEpisode(ep, pod) }
-                                            .testTag("continue-${ep.id}")
-                                    ) {
-                                        Column(Modifier.padding(12.dp)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                PodcastArtwork(pod?.title ?: ep.title, pod?.artworkUrl, size = 48.dp, cornerRadius = 12.dp)
-                                                Spacer(Modifier.width(12.dp))
-                                                EpisodeMetaTexts(ep, pod?.title, Modifier.weight(1f))
-                                                FilledIconButton(
-                                                    onClick = { if (pod != null) onPlayEpisode(ep, pod) },
-                                                    shape = CircleShape,
-                                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                                        containerColor = UnsplicePrimary,
-                                                        contentColor = UnspliceOnPrimary
-                                                    ),
-                                                    modifier = Modifier.size(48.dp)
-                                                ) {
-                                                    Icon(Icons.Filled.PlayArrow, contentDescription = "Play ${ep.title}", modifier = Modifier.size(20.dp))
-                                                }
-                                            }
-                                            val epDuration = ep.durationMs
-                                            if (epDuration != null && epDuration > 0) {
-                                                Spacer(Modifier.height(10.dp))
-                                                UnspliceProgressBar(fraction = ep.positionMs.toFloat() / epDuration, height = 3.dp)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Row(
-                            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            UnspliceSearchField(
-                                value = showQuery,
-                                onValueChange = { showQuery = it },
-                                label = "Search shows",
-                                modifier = Modifier.weight(1f)
-                            )
-                            Box {
-                                Surface(
-                                    onClick = { sortMenuOpen = true },
-                                    shape = RoundedCornerShape(50),
-                                    color = UnspliceSurface,
-                                    border = BorderStroke(1.dp, UnspliceHairline),
-                                    modifier = Modifier.height(48.dp).testTag("library-sort")
-                                ) {
-                                    Row(
-                                        Modifier.padding(horizontal = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Filled.SwapVert, contentDescription = null, tint = UnspliceSlate, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(sortMode, style = MaterialTheme.typography.labelMedium, color = UnspliceSlate, maxLines = 1, softWrap = false)
-                                    }
-                                }
-                                DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                                    listOf("Recent", "Title", "Unplayed").forEach { mode ->
-                                        DropdownMenuItem(
-                                            text = { Text(mode) },
-                                            leadingIcon = {
-                                                if (mode == sortMode) {
-                                                    Icon(Icons.Filled.Check, contentDescription = null, tint = UnsplicePrimary, modifier = Modifier.size(18.dp))
-                                                }
-                                            },
-                                            onClick = { sortMode = mode; sortMenuOpen = false }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        if (visiblePodcasts.isEmpty()) {
-                            Box(Modifier.weight(1f).padding(16.dp), contentAlignment = Alignment.Center) {
-                                EmptyStateCard(
-                                    icon = Icons.Filled.Search,
-                                    title = "No shows match your search",
-                                    subtitle = "Try a different search, or clear it to see all your shows."
-                                )
-                            }
-                        } else if (gridLayout) {
-                            LazyVerticalGrid(
-                                columns = GridCells.Adaptive(minSize = 148.dp),
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                items(visiblePodcasts, key = { it.id }) { podcast ->
-                                    val unplayed = unplayedCounts[podcast.id] ?: 0
-                                    Column(
-                                        Modifier
-                                            .clickable { onSelectPodcast(podcast.id) }
-                                            .padding(bottom = 4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                            PodcastArtwork(podcast.title, podcast.artworkUrl, size = maxWidth, cornerRadius = 16.dp)
-                                            if (unplayed > 0) {
-                                                Box(
-                                                    Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .padding(6.dp)
-                                                        .clip(CircleShape)
-                                                        .background(UnspliceInk.copy(alpha = 0.85f))
-                                                        .border(1.dp, UnsplicePrimary.copy(alpha = 0.55f), CircleShape)
-                                                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                                                ) {
-                                                    Text(
-                                                        "$unplayed",
-                                                        style = MaterialTheme.typography.labelSmall.tabular(),
-                                                        color = UnsplicePrimary,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            podcast.title,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = UnspliceIvory,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)) {
-                                itemsIndexed(visiblePodcasts, key = { _, it -> it.id }) { index, podcast ->
-                                    val unplayed = unplayedCounts[podcast.id] ?: 0
-                                    val latestPublished = latestPublishedByPodcast[podcast.id]?.let { formatPublished(it) }
-                                    var menuOpen by remember(podcast.id) { mutableStateOf(false) }
-                                    Column(Modifier.animateItem()) {
-                                        if (index > 0) {
-                                            HorizontalDivider(
-                                                color = UnspliceHairline,
-                                                thickness = 0.8.dp,
-                                                modifier = Modifier.padding(start = 94.dp, end = 16.dp)
+                                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                    PodcastArtwork(podcast.title, podcast.artworkUrl, size = maxWidth, cornerRadius = 16.dp)
+                                    if (unplayed > 0) {
+                                        Box(
+                                            Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(6.dp)
+                                                .clip(CircleShape)
+                                                .background(UnspliceInk.copy(alpha = 0.85f))
+                                                .border(1.dp, UnsplicePrimary.copy(alpha = 0.55f), CircleShape)
+                                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                "$unplayed",
+                                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                                color = UnsplicePrimary,
+                                                fontWeight = FontWeight.Bold
                                             )
                                         }
-                                        Row(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onSelectPodcast(podcast.id) }
-                                                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    podcast.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = UnspliceIvory,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(Modifier.fillMaxSize().testTag("library"), contentPadding = PaddingValues(bottom = 16.dp)) {
+                        item(key = "library-header") { libraryHeader() }
+                        itemsIndexed(visiblePodcasts, key = { _, it -> it.id }) { index, podcast ->
+                            val unplayed = unplayedCounts[podcast.id] ?: 0
+                            val latestPublished = latestPublishedByPodcast[podcast.id]?.let { formatPublished(it) }
+                            var menuOpen by remember(podcast.id) { mutableStateOf(false) }
+                            Column(Modifier.animateItem()) {
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        color = UnspliceHairline,
+                                        thickness = 0.8.dp,
+                                        modifier = Modifier.padding(start = 94.dp, end = 16.dp)
+                                    )
+                                }
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSelectPodcast(podcast.id) }
+                                        .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    PodcastArtwork(podcast.title, podcast.artworkUrl, size = 60.dp, cornerRadius = 14.dp)
+                                    Spacer(Modifier.width(14.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            podcast.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = UnspliceIvory,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Icon(
+                                                Icons.Filled.Shield,
+                                                contentDescription = null,
+                                                tint = if (podcast.autoSkip) UnsplicePrimary.copy(alpha = 0.85f) else UnspliceMuted,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            val subtitleText = buildString {
+                                                append(if (podcast.autoSkip) "Auto-skip on" else "Auto-skip off")
+                                                if (latestPublished != null) {
+                                                    append(" \u2022 ")
+                                                    append(latestPublished)
+                                                }
+                                            }
+                                            Text(
+                                                subtitleText,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = UnspliceSlate,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    if (unplayed > 0) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = UnspliceSurfaceElevated,
+                                            border = BorderStroke(1.dp, UnspliceHairline)
                                         ) {
-                                            PodcastArtwork(podcast.title, podcast.artworkUrl, size = 60.dp, cornerRadius = 14.dp)
-                                            Spacer(Modifier.width(14.dp))
-                                            Column(Modifier.weight(1f)) {
-                                                Text(
-                                                    podcast.title,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = UnspliceIvory,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Spacer(Modifier.height(4.dp))
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                    Icon(
-                                                        Icons.Filled.Shield,
-                                                        contentDescription = null,
-                                                        tint = if (podcast.autoSkip) UnsplicePrimary.copy(alpha = 0.85f) else UnspliceMuted,
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
-                                                    val subtitleText = buildString {
-                                                        append(if (podcast.autoSkip) "Auto-skip on" else "Auto-skip off")
-                                                        if (latestPublished != null) {
-                                                            append(" \u2022 ")
-                                                            append(latestPublished)
-                                                        }
-                                                    }
-                                                    Text(
-                                                        subtitleText,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = UnspliceSlate,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
+                                            Text(
+                                                "$unplayed",
+                                                style = MaterialTheme.typography.labelMedium.tabular(),
+                                                fontWeight = FontWeight.Bold,
+                                                color = UnspliceIvory,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                    Box {
+                                        IconButton(onClick = { menuOpen = true }) {
+                                            Icon(
+                                                Icons.Filled.MoreVert,
+                                                contentDescription = "More options for ${podcast.title}",
+                                                tint = UnspliceMuted
+                                            )
+                                        }
+                                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text("Remove", color = MaterialTheme.colorScheme.error) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    onRequestRemovePodcast(podcast)
                                                 }
-                                            }
-                                            if (unplayed > 0) {
-                                                Spacer(Modifier.width(8.dp))
-                                                Surface(
-                                                    shape = RoundedCornerShape(50),
-                                                    color = UnspliceSurfaceElevated,
-                                                    border = BorderStroke(1.dp, UnspliceHairline)
-                                                ) {
-                                                    Text(
-                                                        "$unplayed",
-                                                        style = MaterialTheme.typography.labelMedium.tabular(),
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = UnspliceIvory,
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                                    )
-                                                }
-                                            }
-                                            Box {
-                                                IconButton(onClick = { menuOpen = true }) {
-                                                    Icon(
-                                                        Icons.Filled.MoreVert,
-                                                        contentDescription = "More options for ${podcast.title}",
-                                                        tint = UnspliceMuted
-                                                    )
-                                                }
-                                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                                    DropdownMenuItem(
-                                                        text = { Text("Remove", color = MaterialTheme.colorScheme.error) },
-                                                        onClick = {
-                                                            menuOpen = false
-                                                            onRequestRemovePodcast(podcast)
-                                                        }
-                                                    )
-                                                }
-                                            }
+                                            )
                                         }
                                     }
                                 }
