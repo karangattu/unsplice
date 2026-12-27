@@ -177,6 +177,15 @@ fun formatSleepLabel(sleepUntilMs: Long, endOfEpisode: Boolean, nowMs: Long = Sy
         else -> "Off"
     }
 
+/** An ad break the player skipped by itself. */
+data class AdSkip(val episodeId: String, val startMs: Long, val skippedAtMs: Long)
+
+const val UNDO_SKIP_WINDOW_MS = 10_000L
+
+/** How much longer a skip can be undone. Zero once the window has passed, or if the clock moved back. */
+fun undoSkipRemainingMs(skippedAtMs: Long, nowMs: Long = System.currentTimeMillis()): Long =
+    if (nowMs < skippedAtMs) 0L else (skippedAtMs + UNDO_SKIP_WINDOW_MS - nowMs).coerceAtLeast(0L)
+
 fun formatQueueSummary(upcomingCount: Int): String = when (upcomingCount) {
     0 -> "Your listening queue"
     1 -> "1 episode in queue"

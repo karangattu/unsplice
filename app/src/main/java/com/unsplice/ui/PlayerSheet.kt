@@ -7,7 +7,6 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -20,7 +19,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +51,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.GraphicEq
@@ -63,7 +60,6 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -122,7 +118,6 @@ internal fun MiniPlayerBar(
     onTogglePlayPause: () -> Unit,
     onExpand: () -> Unit,
     onSkipAd: (AdSegment) -> Unit,
-    onUndoSkip: () -> Unit,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null
 ) {
@@ -146,8 +141,9 @@ internal fun MiniPlayerBar(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onExpand)
-                    .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 7.dp),
+                    .clickable(onClickLabel = "Expand player", onClick = onExpand)
+                    .testTag("mini-player")
+                    .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val miniArtModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
@@ -198,7 +194,14 @@ internal fun MiniPlayerBar(
                         )
                     }
                 }
-                PlayingEqualizer(playing = playing, modifier = Modifier.padding(horizontal = 6.dp))
+                // "Skip ad" takes the equalizer's place, so the bar never changes height.
+                if (currentAd != null) {
+                    TextButton(onClick = { onSkipAd(currentAd) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        Text("Skip ad", color = UnspliceTangerine, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                } else {
+                    PlayingEqualizer(playing = playing, modifier = Modifier.padding(horizontal = 6.dp))
+                }
                 FilledIconButton(
                     onClick = onTogglePlayPause,
                     interactionSource = playInteractions,
@@ -217,63 +220,10 @@ internal fun MiniPlayerBar(
                         )
                     }
                 }
-                IconButton(onClick = onExpand, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        Icons.Filled.ExpandLess,
-                        contentDescription = "Expand player",
-                        tint = UnspliceSlate
-                    )
-                }
             }
-            val adToolsVisible = currentAd != null || showUndoSkip
-            val progressBottom by animateDpAsState(if (adToolsVisible) 6.dp else 4.dp, tween(UnspliceMotion.Standard), label = "miniProgressInset")
             if (duration > 0) {
-                Box(Modifier.padding(horizontal = 12.dp).padding(bottom = progressBottom)) {
+                Box(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 6.dp)) {
                     MiniPlaybackProgress(readPosition, duration, segments, autoSkip, highlightSkip = showUndoSkip)
-                }
-            }
-            // "Skip ad" and "Undo skip" slide open under the controls instead of jumping into place.
-            AnimatedVisibility(
-                visible = adToolsVisible,
-                enter = expandVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Settle)) + fadeIn(tween(UnspliceMotion.Quick)),
-                exit = shrinkVertically(tween(UnspliceMotion.Standard, easing = UnspliceMotion.Leave)) + fadeOut(tween(UnspliceMotion.Quick))
-            ) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (currentAd != null) {
-                        FilledTonalButton(
-                            onClick = { onSkipAd(currentAd) },
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = UnspliceTangerineContainer,
-                                contentColor = UnspliceTangerine
-                            )
-                        ) {
-                            Icon(Icons.Filled.FastForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Skip ad", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        }
-                    }
-                    if (showUndoSkip) {
-                        OutlinedButton(
-                            onClick = onUndoSkip,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                            border = BorderStroke(1.dp, UnsplicePrimary.copy(alpha = 0.45f))
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, tint = UnsplicePrimary, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Undo skip", color = UnsplicePrimary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                        }
-                    }
                 }
             }
         }

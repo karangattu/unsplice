@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -74,7 +75,20 @@ internal class PlaybackStateHolder(context: Context) {
         .flatMapLatest { id -> id?.let(dao::observeSegments) ?: flowOf(emptyList()) }
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val lastSkip: StateFlow<String?> = playbackPrefs.stringState("episode")
+    /** The last automatic skip, for as long as it can still be undone. */
+    val undoableSkip: StateFlow<AdSkip?> = playbackPrefs.keyFlow("episode", "skipStart", "skippedAtMs")
+        .transformLatest {
+            val skip = playbackPrefs.getString("episode", null)?.let {
+                AdSkip(it, playbackPrefs.getLong("skipStart", 0L), playbackPrefs.getLong("skippedAtMs", 0L))
+            }
+            val remaining = if (skip == null) 0L else undoSkipRemainingMs(skip.skippedAtMs)
+            if (remaining > 0L) {
+                emit(skip)
+                delay(remaining)
+            }
+            emit(null)
+        }
+        .stateIn(scope, SharingStarted.Eagerly, null)
     private val sleepUntil = playbackPrefs.longState("sleepUntilEpochMs", 0L)
     private val sleepEndOfEpisode = playbackPrefs.booleanState("sleepEndOfEpisode", false)
     val sleepLabel: StateFlow<String> = combine(sleepUntil, sleepEndOfEpisode, clock()) { until, endOfEpisode, _ ->

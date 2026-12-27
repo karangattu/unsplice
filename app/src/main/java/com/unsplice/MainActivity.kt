@@ -29,8 +29,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -185,7 +185,7 @@ private fun UnspliceApp() {
     val autoDeletePlayed by playback.autoDeletePlayed.collectAsState()
     val autoArchivePlayed by playback.autoArchivePlayed.collectAsState()
     val sleepLabel by playback.sleepLabel.collectAsState()
-    val lastSkip by playback.lastSkip.collectAsState()
+    val undoableSkip by playback.undoableSkip.collectAsState()
     val speed by playback.speed.collectAsState()
     val queue by playback.queue.collectAsState()
     val currentIndex by playback.currentIndex.collectAsState()
@@ -547,18 +547,17 @@ private fun UnspliceApp() {
     }
 
     fun undoLastSkip() {
-        val id = currentId
+        // A notice can outlive its episode; never apply one episode's skip to another.
+        val id = currentId?.takeIf { it == prefs.getString("episode", null) } ?: return
         scope.launch {
             val start = prefs.getLong("skipStart", 0)
             prefs.edit {
                 remove("episode")
-                if (id != null) {
-                    putString("undoneEpisodeId", id)
-                    putLong("undoneSegmentStart", start)
-                    putLong("undoneUntilMs", android.os.SystemClock.elapsedRealtime() + 2_000L)
-                }
+                putString("undoneEpisodeId", id)
+                putLong("undoneSegmentStart", start)
+                putLong("undoneUntilMs", android.os.SystemClock.elapsedRealtime() + 2_000L)
             }
-            if (id != null) dao.segments(id).filter { it.startMs == start }.forEach {
+            dao.segments(id).filter { it.startMs == start }.forEach {
                 // Undoing an auto-skip is evidence the detector was too eager for this source.
                 dao.saveFeedback(SegmentFeedback(episodeId = id, source = it.source, startMs = it.startMs, endMs = it.endMs, action = "undone"))
                 dao.deleteSegment(it.id)
@@ -698,7 +697,13 @@ private fun UnspliceApp() {
             segments.firstOrNull { millis >= it.startMs && millis < it.endMs }
         }
     }
-    val showUndoSkip = lastSkip == currentId && currentId != null
+    val showUndoSkip = undoableSkip != null && undoableSkip?.episodeId == currentId
+    // The full player has its own undo button; everywhere else the offer is a notice that leaves by itself.
+    LaunchedEffect(undoableSkip, currentId) {
+        if (showUndoSkip && !playerExpanded) {
+            Notices.show(AppNotice("Skipped ad", actionLabel = "Undo", onAction = ::undoLastSkip))
+        }
+    }
     val screen = when {
         showSettingsScreen -> Screen.Settings
         tab == "Up Next" -> Screen.UpNext
@@ -826,7 +831,6 @@ private fun UnspliceApp() {
                             onTogglePlayPause = ::togglePlayPause,
                             onExpand = { playerExpanded = true },
                             onSkipAd = ::skipAdSegment,
-                            onUndoSkip = ::undoLastSkip,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = this
                         )

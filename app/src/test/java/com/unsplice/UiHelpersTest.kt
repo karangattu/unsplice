@@ -170,4 +170,12 @@ class UiHelpersTest {
         assertTrue(maxChannel in 20..150)
         assertNotEquals(0, first)
     }
+
+    @Test fun skipCanOnlyBeUndoneForAShortWhile() {
+        assertEquals(UNDO_SKIP_WINDOW_MS, undoSkipRemainingMs(skippedAtMs = 1_000L, nowMs = 1_000L))
+        assertEquals(1L, undoSkipRemainingMs(1_000L, 1_000L + UNDO_SKIP_WINDOW_MS - 1))
+        assertEquals(0L, undoSkipRemainingMs(1_000L, 1_000L + UNDO_SKIP_WINDOW_MS))
+        assertEquals(0L, undoSkipRemainingMs(skippedAtMs = 0L, nowMs = 1_800_000_000_000L))
+        assertEquals("A clock set back must not extend the offer", 0L, undoSkipRemainingMs(5_000L, 1_000L))
+    }
 }

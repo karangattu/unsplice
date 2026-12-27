@@ -3,15 +3,17 @@ package com.unsplice
 import android.content.ComponentName
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import java.util.concurrent.TimeUnit
 import org.junit.Rule
 import org.junit.Test
-import java.util.concurrent.TimeUnit
 
 class PlayerAdBreaksTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -27,9 +29,9 @@ class PlayerAdBreaksTest {
                 controller.setMediaItem(QueueItem("ad-breaks-test", "https://example.com/audio.mp3", "Episode", "Show").toMediaItem())
             }
             compose.waitUntil(10_000) {
-                compose.onAllNodes(hasContentDescription("Expand player")).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasTestTag("mini-player")).fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithContentDescription("Expand player").performClick()
+            compose.onNodeWithTag("mini-player").performClick()
             compose.onNodeWithText("Ad breaks").assertIsDisplayed().performClick()
             val empty = compose.onNodeWithText("No ad breaks detected yet for this episode.")
             empty.assertIsDisplayed()

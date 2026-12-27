@@ -390,6 +390,7 @@ class PlaybackService : MediaLibraryService() {
         playPrefs.edit {
             putString("episode", id)
             putLong("skipStart", segment.startMs)
+            putLong("skippedAtMs", System.currentTimeMillis())
         }
         ListeningStatsStore.recordAdSkipped(statsPrefs, (segment.endMs - skippedFromMs).coerceAtLeast(0L))
         val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET }
