@@ -145,8 +145,14 @@ interface LibraryDao {
     @Query("SELECT * FROM podcasts ORDER BY title") fun observePodcasts(): Flow<List<Podcast>>
     @Query("SELECT * FROM podcasts WHERE id = :id") suspend fun podcast(id: String): Podcast?
     // Newest first. Episodes saved before publish dates were stored fall back to feed order, which is newest first.
+    // Large episode lists span several CursorWindows, so read them in a transaction. Otherwise a
+    // delete (such as unsubscribing a podcast) that lands between window fills changes the row
+    // count mid-read and crashes with "Couldn't read row ... from CursorWindow".
+    @Transaction
     @Query("SELECT * FROM episodes WHERE podcastId = :id ORDER BY publishedAt IS NULL, publishedAt DESC, rowid ASC") fun observeEpisodes(id: String): Flow<List<Episode>>
+    @Transaction
     @Query("SELECT * FROM episodes ORDER BY publishedAt IS NULL, publishedAt DESC, rowid ASC") fun observeAllEpisodes(): Flow<List<Episode>>
+    @Transaction
     @Query("SELECT * FROM episodes WHERE podcastId = :id") suspend fun episodesForPodcast(id: String): List<Episode>
     @Query("SELECT * FROM episodes WHERE fingerprintPath IS NOT NULL") suspend fun episodesWithFingerprints(): List<Episode>
     @Query("SELECT id, localPath FROM episodes WHERE localPath IS NOT NULL") fun observeDownloads(): Flow<List<EpisodeFile>>
@@ -165,6 +171,7 @@ interface LibraryDao {
     @Query("SELECT * FROM ad_segments WHERE episodeId = :id ORDER BY startMs") suspend fun segments(id: String): List<AdSegment>
     @Query("SELECT p.autoSkip FROM podcasts p JOIN episodes e ON e.podcastId = p.id WHERE e.id = :episodeId") fun observeAutoSkip(episodeId: String): Flow<Boolean?>
     @Query("SELECT * FROM ad_segments WHERE episodeId = :id ORDER BY startMs") fun observeSegments(id: String): Flow<List<AdSegment>>
+    @Transaction
     @Query("SELECT s.* FROM ad_segments s JOIN episodes e ON e.id = s.episodeId WHERE e.podcastId = :podcastId ORDER BY s.startMs") fun observePodcastSegments(podcastId: String): Flow<List<AdSegment>>
     @Query("DELETE FROM ad_segments WHERE episodeId = :id") suspend fun deleteSegments(id: String)
     @Query("DELETE FROM ad_segments WHERE id = :id") suspend fun deleteSegment(id: Long)

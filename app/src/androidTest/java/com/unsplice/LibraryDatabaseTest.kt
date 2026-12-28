@@ -4,8 +4,14 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -97,6 +103,54 @@ class LibraryDatabaseTest {
             assertEquals(listOf("new", "old", "undated-new", "undated-old"), dao.observeEpisodes("p").first().map { it.id })
         } finally { db.close() }
     }
+    @Test fun largeEpisodeQuerySurvivesDeletesDuringCollection() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "large-library-test.db"
+        context.deleteDatabase(name)
+        val db = LibraryDatabase.open(context, name)
+        try {
+            val dao = db.library()
+            val description = "x".repeat(5_000)
+            db.openHelper.writableDatabase.apply {
+                beginTransaction()
+                try {
+                    execSQL("INSERT INTO podcasts (id, title, feedUrl, autoSkip) VALUES ('p', 'Show', 'https://example.com/feed', 1)")
+                    repeat(800) { index ->
+                        execSQL(
+                            "INSERT INTO episodes (id, podcastId, title, audioUrl, status, description, publishedAt) VALUES (?, 'p', ?, ?, 'NOT_DOWNLOADED', ?, ?)",
+                            arrayOf<Any>("e-$index", "Episode $index", "https://example.com/$index.mp3", description, index.toLong())
+                        )
+                    }
+                    setTransactionSuccessful()
+                } finally {
+                    endTransaction()
+                }
+            }
+            val failure = AtomicReference<Throwable?>()
+            val collector = launch(Dispatchers.IO) {
+                try {
+                    dao.observeAllEpisodes().collect { }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    failure.set(t)
+                }
+            }
+            try {
+                repeat(40) { index ->
+                    dao.deleteEpisode("e-$index")
+                    delay(1)
+                }
+            } finally {
+                collector.cancelAndJoin()
+            }
+            assertNull("Large episode query failed during deletes: ${failure.get()}", failure.get())
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     @Test fun archivesAndRestoresPlayedEpisodes() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, LibraryDatabase::class.java).build()
         try {
@@ -110,6 +164,9 @@ class LibraryDatabaseTest {
             dao.setArchived("e", false)
             assertFalse(dao.episode("e")!!.archived)
             assertTrue(dao.episode("e")!!.finished)
+            dao.saveEpisode(Episode("played", "p", "Played too", "https://example.com/played.mp3", finished = true))
+            dao.archivePlayedEpisodes("p")
+            assertTrue(dao.episode("played")!!.archived)
         } finally { db.close() }
     }
 
