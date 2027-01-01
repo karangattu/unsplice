@@ -18,7 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v6.4.1
+      - uses: gradle/actions/setup-gradle@v6.5.0
       - name: Test version parsing
         run: tests/version_test.sh
       - name: Test and build
@@ -48,7 +48,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v6.4.1
+      - uses: gradle/actions/setup-gradle@v6.5.0
       - name: Read version
         run: scripts/version.sh "$GITHUB_REF_NAME" >> "$GITHUB_ENV"
       - name: Generate release notes
